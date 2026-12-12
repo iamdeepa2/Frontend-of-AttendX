@@ -1,11 +1,35 @@
 const BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
+const TOKEN_KEY = "attendx_token";
+
+export function getToken() {
+  try {
+    return localStorage.getItem(TOKEN_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setToken(token) {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // storage unavailable; the session simply will not persist
+  }
+}
+
 async function req(path, { method = "GET", body } = {}) {
+  const headers = {};
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body) headers["Content-Type"] = "application/json";
+
   let res;
   try {
     res = await fetch(BASE + path, {
       method,
-      headers: body ? { "Content-Type": "application/json" } : undefined,
+      headers,
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
@@ -14,6 +38,7 @@ async function req(path, { method = "GET", body } = {}) {
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     const err = new Error(data?.message || `Request failed (${res.status})`);
+    err.status = res.status;
     err.detail = data || {};
     throw err;
   }
@@ -61,6 +86,26 @@ const teaching = {
 
 export const api = {
   login: (body) => req("/login/", { method: "POST", body }),
+  me: () => req("/me/"),
+
+  getAttendance: (params = {}) => {
+    const query = new URLSearchParams(
+      Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== "")
+    ).toString();
+    return req(`/attendance/${query ? `?${query}` : ""}`);
+  },
+  markAttendance: (body) => req("/attendance/", { method: "POST", body }),
+
+  getStudentDashboard: (id) => req(`/students/${id}/dashboard/`),
+
+  getTeacherClassrooms: (id) => req(`/teachers/${id}/classrooms/`),
+  getTeacherClassroom: (teacherId, classroomId) =>
+    req(`/teachers/${teacherId}/classrooms/${classroomId}/`),
+
+  getNotices: () => req("/notices/"),
+  createNotice: (body) => req("/notices/", { method: "POST", body }),
+  updateNotice: (id, body) => req(`/notices/${id}/`, { method: "PUT", body }),
+  deleteNotice: (id) => req(`/notices/${id}/`, { method: "DELETE" }),
 
   getStudents: students.list,
   createStudent: students.create,

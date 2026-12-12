@@ -1,13 +1,17 @@
 import { useEffect, useState } from "react";
 import Login from "./pages/Login";
 import AdminDashboard from "./pages/AdminDashboard";
+import TeacherPortal from "./pages/portal/TeacherPortal";
+import StudentPortal from "./pages/portal/StudentPortal";
+import { api, getToken, setToken } from "./api/client";
 
 const STORAGE_KEY = "attendx_user";
 
 function readStoredUser() {
   try {
+    if (!getToken()) return null;
     const user = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    return user?.user_type === "admin" ? user : null;
+    return user?.user_type ? user : null;
   } catch {
     return null;
   }
@@ -15,30 +19,79 @@ function readStoredUser() {
 
 function App() {
   const [user, setUser] = useState(readStoredUser);
+  const [checking, setChecking] = useState(() => Boolean(getToken()));
 
   useEffect(() => {
-    if (user) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
-    } else {
-      localStorage.removeItem(STORAGE_KEY);
+    if (!getToken()) return;
+    let active = true;
+    api
+      .me()
+      .then(me => {
+        if (!active) return;
+        setUser({
+          id: me.user_id,
+          name: me.name,
+          email: me.email,
+          phone: me.phone,
+          user_type: me.user_type,
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        setToken(null);
+        setUser(null);
+      })
+      .finally(() => active && setChecking(false));
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    try {
+      if (user) localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
+      else localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // storage unavailable; keep the session in memory only
     }
   }, [user]);
 
-  function handleLogin(userInfo) {
-    if (userInfo?.user_type !== "admin") {
-      localStorage.removeItem(STORAGE_KEY);
-      setUser(null);
-      return;
-    }
-    setUser(userInfo);
+  function handleLogin(session) {
+    if (!session?.token || !session?.user_type) return;
+    setToken(session.token);
+    setUser({
+      id: session.user_id,
+      name: session.name,
+      email: session.email,
+      phone: session.phone,
+      user_type: session.user_type,
+    });
   }
 
   function handleLogout() {
+    setToken(null);
     setUser(null);
+  }
+
+  if (checking) {
+    return (
+      <div className="login-page">
+        <div className="loading">Checking your session...</div>
+      </div>
+    );
   }
 
   if (!user) {
     return <Login onLogin={handleLogin} />;
+  }
+
+  if (user.user_type === "teacher") {
+    return <TeacherPortal user={user} onLogout={handleLogout} />;
+  }
+
+  if (user.user_type === "student") {
+    return <StudentPortal user={user} onLogout={handleLogout} />;
   }
 
   return <AdminDashboard user={user} onLogout={handleLogout} />;

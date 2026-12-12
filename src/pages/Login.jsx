@@ -3,7 +3,14 @@ import { useState } from "react";
 import { api } from "../api/client";
 import Icon from "../components/Icon";
 
+const ROLES = [
+  { id: "admin", label: "Admin", icon: "shield", hint: "Manage the system" },
+  { id: "teacher", label: "Teacher", icon: "userCheck", hint: "Mark attendance" },
+  { id: "student", label: "Student", icon: "graduationCap", hint: "View your record" },
+];
+
 export default function Login({ onLogin }) {
+  const [role, setRole] = useState("admin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -15,13 +22,13 @@ export default function Login({ onLogin }) {
     if (!email || !password) return setError("Enter email and password");
     setLoading(true);
     try {
-      const r = await api.login({ email, password, user_type: "admin" });
-      if (!r?.success) {
+      const r = await api.login({ email, password, user_type: role });
+      if (!r?.success || !r?.token) {
         toast.error(r?.message || "Login failed. Please try again.");
         return;
       }
-      toast.success("Signed in successfully.");
-      onLogin({ id: r.user_id, name: r.name, user_type: "admin" });
+      toast.success(`Signed in as ${role}.`);
+      onLogin(r);
     } catch (err) {
       toast.error(err.message || "Login failed. Please try again.");
     } finally {
@@ -41,12 +48,28 @@ export default function Login({ onLogin }) {
 
           <div className="login-head">
             <h1>Welcome back</h1>
-            <p>Sign in with your admin account to continue to AttendX.</p>
+            <p>Choose your portal and sign in to continue.</p>
+          </div>
+
+          <div className="login-roles" role="group" aria-label="Choose your portal">
+            {ROLES.map(item => (
+              <button
+                key={item.id}
+                type="button"
+                className={`login-role ${role === item.id ? "active" : ""}`}
+                onClick={() => setRole(item.id)}
+                aria-pressed={role === item.id}
+              >
+                <Icon name={item.icon} size={20} />
+                <strong>{item.label}</strong>
+                <span>{item.hint}</span>
+              </button>
+            ))}
           </div>
 
           <form className="login-form" onSubmit={submit} noValidate>
             <div className="field">
-              <label htmlFor="login-email">Username / Email</label>
+              <label htmlFor="login-email">Email</label>
               <input
                 id="login-email"
                 type="email"
@@ -77,7 +100,7 @@ export default function Login({ onLogin }) {
             )}
 
             <button type="submit" className="login-submit" disabled={loading}>
-              {loading ? "Signing in..." : "Sign In"}
+              {loading ? "Signing in..." : `Sign in as ${ROLES.find(r => r.id === role)?.label}`}
             </button>
           </form>
         </div>
