@@ -3,6 +3,9 @@ import { useState } from "react";
 import useAsync from "../../hooks/useAsync";
 import { api } from "../../api/client";
 import DashboardLayout from "../../components/DashboardLayout";
+import Icon from "../../components/Icon";
+import { RateBars, TrendChart } from "../../components/Charts";
+import { dailyTrend, ratesBy } from "../../lib/helpers";
 import {
   PageHeader,
   StatCard,
@@ -10,6 +13,7 @@ import {
   LoadingState,
 } from "../../components/ui";
 import { Section, Chip } from "../admin/adminShared";
+import ChangePassword from "../../components/ChangePassword";
 import {
   AttendanceTable,
   NoticesPanel,
@@ -20,6 +24,7 @@ import {
   attendanceSummary,
   subjectPerformance,
   todayISO,
+  newestFirst,
 } from "./portalData";
 
 const NAV = [
@@ -30,12 +35,6 @@ const NAV = [
   { id: "notices", label: "Notices", icon: "megaphone" },
   { id: "profile", label: "Profile", icon: "userCircle" },
 ];
-
-function newestFirst(records) {
-  return [...records].sort(
-    (a, b) => (b.date || "").localeCompare(a.date || "") || b.id - a.id
-  );
-}
 
 export default function TeacherPortal({ user, onLogout }) {
   const [activeNav, setActiveNav] = useState("dashboard");
@@ -61,6 +60,18 @@ export default function TeacherPortal({ user, onLogout }) {
     () => (markRoom ? api.getTeacherClassroom(user.id, markRoom) : Promise.resolve(null)),
     [markRoom, user.id]
   );
+  // Marks already saved for this class, subject and day: the sheet edits them.
+  const existingMarks = useAsync(
+    () =>
+      markRoom && markSubject && markDate
+        ? api.getAttendance({ classroom_id: markRoom, subject_id: markSubject, date: markDate })
+        : Promise.resolve([]),
+    [markRoom, markSubject, markDate]
+  );
+  const savedStatus = Object.fromEntries(
+    (existingMarks.data || []).map(record => [record.student_id, record.present])
+  );
+  const statusOf = id => statuses[id] ?? savedStatus[id] ?? true;
 
   const [historyDate, setHistoryDate] = useState("");
   const [historyRoom, setHistoryRoom] = useState("");
@@ -110,19 +121,27 @@ export default function TeacherPortal({ user, onLogout }) {
     if (!students.length) {
       return toast.error("No students are enrolled in this classroom.");
     }
+    if (markDate > todayISO()) {
+      return toast.error("Attendance cannot be recorded for a future date.");
+    }
     setSaving(true);
     try {
-      for (const student of students) {
-        await api.markAttendance({
-          classroom_id: markRoom,
-          subject_id: markSubject,
+      const res = await api.saveAttendance({
+        classroom_id: Number(markRoom),
+        subject_id: Number(markSubject),
+        date: markDate,
+        records: students.map(student => ({
           student_id: student.id,
-          date: markDate,
-          present: statuses[student.id] ?? true,
-        });
-      }
-      toast.success(`Attendance saved for ${students.length} students.`);
+          present: statusOf(student.id),
+        })),
+      });
+      toast.success(
+        res?.updated
+          ? `Attendance updated for ${students.length} students.`
+          : res?.message || `Attendance saved for ${students.length} students.`
+      );
       setStatuses({});
+      existingMarks.reload();
       attendance.reload();
       history.reload();
     } catch (err) {
@@ -130,6 +149,13 @@ export default function TeacherPortal({ user, onLogout }) {
     } finally {
       setSaving(false);
     }
+  }
+
+  function openMark(roomId) {
+    setMarkRoom(String(roomId));
+    setMarkSubject("");
+    setStatuses({});
+    setActiveNav("mark");
   }
 
   function renderDashboard() {
@@ -166,6 +192,29 @@ export default function TeacherPortal({ user, onLogout }) {
           />
         </div>
 
+        <div className="charts-grid">
+          <Section title="My attendance trend">
+            {attendance.loading && !attendance.data ? (
+              <LoadingState label="Loading attendance..." />
+            ) : (
+              <TrendChart
+                points={dailyTrend(records)}
+                emptyText="Your daily attendance rate appears after you mark your first class."
+              />
+            )}
+          </Section>
+          <Section title="Attendance by class">
+            {attendance.loading && !attendance.data ? (
+              <LoadingState label="Loading attendance..." />
+            ) : (
+              <RateBars
+                rows={ratesBy(records, "classroom_id", "classroom_name")}
+                emptyText="Each class's attendance rate appears once you mark it."
+              />
+            )}
+          </Section>
+        </div>
+
         <div className="dashboard-columns">
           <Section title="Recent attendance">
             {attendance.loading && !attendance.data ? (
@@ -190,7 +239,7 @@ export default function TeacherPortal({ user, onLogout }) {
                 <EmptyState
                   icon="classroom"
                   title="No classes assigned"
-                  text="The admin will assign your classes and subjects."
+                  text="Ask the admin to assign you a subject in a classroom. It will appear here."
                 />
               )}
             </Section>
@@ -229,13 +278,18 @@ export default function TeacherPortal({ user, onLogout }) {
           <Section
             title="Class details"
             action={
-              <button
-                type="button"
-                className="btn-secondary btn-sm"
-                onClick={() => setSelectedRoom(null)}
-              >
-                Back to classes
-              </button>
+              <div className="form-actions" style={{ margin: 0 }}>
+                <button type="button" className="btn-sm" onClick={() => openMark(selectedRoom)}>
+                  Mark attendance
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={() => setSelectedRoom(null)}
+                >
+                  Back to classes
+                </button>
+              </div>
             }
           >
             {roomDetail.loading && !detail ? (
@@ -285,13 +339,19 @@ export default function TeacherPortal({ user, onLogout }) {
                   <thead>
                     <tr>
                       <th>Classroom</th>
+                      <th>Students</th>
+                      <th>My subjects</th>
                       <th className="actions">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {roomList.map(room => (
                       <tr key={room.id}>
-                        <td>{room.name}</td>
+                        <td>
+                          <strong>{room.name}</strong>
+                        </td>
+                        <td>{room.student_count ?? "—"}</td>
+                        <td>{room.subject_count ?? "—"}</td>
                         <td className="actions">
                           <button
                             type="button"
@@ -299,6 +359,9 @@ export default function TeacherPortal({ user, onLogout }) {
                             onClick={() => setSelectedRoom(room.id)}
                           >
                             Open
+                          </button>
+                          <button type="button" className="btn-sm" onClick={() => openMark(room.id)}>
+                            Mark attendance
                           </button>
                         </td>
                       </tr>
@@ -323,42 +386,60 @@ export default function TeacherPortal({ user, onLogout }) {
     const detail = markDetail.data;
     const students = detail?.students || [];
     const subjects = detail?.subjects || [];
+    const presentCount = students.filter(student => statusOf(student.id)).length;
+    const alreadySaved = (existingMarks.data || []).length > 0;
+    const sheetReady = markRoom && markSubject && students.length;
+
+    function markAll(present) {
+      setStatuses(Object.fromEntries(students.map(student => [student.id, present])));
+    }
 
     return (
       <>
         <PageHeader
           title="Mark Attendance"
-          subtitle="Record today's attendance manually for one class and subject."
+          subtitle="Choose a class, subject and date, mark each student, then save. Saving again for the same day updates it."
         />
-        <div className="dashboard-columns">
+        {!roomList.length && !rooms.loading ? (
+          <Section title="Attendance sheet">
+            <EmptyState
+              icon="classroom"
+              title="No classes assigned yet"
+              text="Ask the admin to assign you a subject in a classroom. You can mark attendance once it appears here."
+            />
+          </Section>
+        ) : (
           <Section title="Attendance sheet">
             <form className="form-box compact-form" onSubmit={submitAttendance}>
-              <div className="field">
-                <label htmlFor="mark-classroom">Classroom</label>
-                <select
-                  id="mark-classroom"
-                  value={markRoom}
-                  onChange={event => {
-                    setMarkRoom(event.target.value);
-                    setMarkSubject("");
-                    setStatuses({});
-                  }}
-                >
-                  <option value="">Choose a classroom</option>
-                  {roomList.map(room => (
-                    <option key={room.id} value={room.id}>
-                      {room.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
               <div className="field-row">
+                <div className="field">
+                  <label htmlFor="mark-classroom">Classroom</label>
+                  <select
+                    id="mark-classroom"
+                    value={markRoom}
+                    onChange={event => {
+                      setMarkRoom(event.target.value);
+                      setMarkSubject("");
+                      setStatuses({});
+                    }}
+                  >
+                    <option value="">Choose a classroom</option>
+                    {roomList.map(room => (
+                      <option key={room.id} value={room.id}>
+                        {room.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <div className="field">
                   <label htmlFor="mark-subject">Subject</label>
                   <select
                     id="mark-subject"
                     value={markSubject}
-                    onChange={event => setMarkSubject(event.target.value)}
+                    onChange={event => {
+                      setMarkSubject(event.target.value);
+                      setStatuses({});
+                    }}
                     disabled={!markRoom}
                   >
                     <option value="">Choose a subject</option>
@@ -375,45 +456,80 @@ export default function TeacherPortal({ user, onLogout }) {
                     id="mark-date"
                     type="date"
                     value={markDate}
-                    onChange={event => setMarkDate(event.target.value)}
+                    max={todayISO()}
+                    onChange={event => {
+                      setMarkDate(event.target.value);
+                      setStatuses({});
+                    }}
                   />
                 </div>
               </div>
 
+              {sheetReady ? (
+                <div className={`sheet-banner ${alreadySaved ? "saved" : ""}`} role="status">
+                  <Icon name={alreadySaved ? "history" : "info"} size={16} />
+                  <span>
+                    {existingMarks.loading
+                      ? "Checking for saved attendance..."
+                      : alreadySaved
+                        ? `Attendance was already saved for ${formatDate(markDate)}. Your changes will update it.`
+                        : `New sheet for ${formatDate(markDate)}. Everyone starts as present.`}
+                  </span>
+                </div>
+              ) : null}
+
               {markRoom && markDetail.loading && !detail ? (
                 <LoadingState label="Loading students..." />
+              ) : markDetail.error ? (
+                <EmptyState icon="alert" title="Class unavailable" text={markDetail.error} />
               ) : students.length ? (
-                <div>
-                  {students.map(student => (
-                    <div className="portal-student-row" key={student.id}>
-                      <span>{student.name}</span>
-                      <div className="portal-status">
-                        <label>
-                          <input
-                            type="radio"
-                            name={`status-${student.id}`}
-                            checked={statuses[student.id] ?? true}
-                            onChange={() =>
-                              setStatuses(current => ({ ...current, [student.id]: true }))
-                            }
-                          />
-                          Present
-                        </label>
-                        <label>
-                          <input
-                            type="radio"
-                            name={`status-${student.id}`}
-                            checked={!(statuses[student.id] ?? true)}
-                            onChange={() =>
-                              setStatuses(current => ({ ...current, [student.id]: false }))
-                            }
-                          />
-                          Absent
-                        </label>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <>
+                  <div className="sheet-toolbar">
+                    <span className="sheet-counts">
+                      <Chip tone="tone-green">{presentCount} present</Chip>
+                      <Chip tone="tone-red">{students.length - presentCount} absent</Chip>
+                    </span>
+                    <span className="sheet-bulk">
+                      <button type="button" className="btn-secondary btn-sm" onClick={() => markAll(true)}>
+                        All present
+                      </button>
+                      <button type="button" className="btn-secondary btn-sm" onClick={() => markAll(false)}>
+                        All absent
+                      </button>
+                    </span>
+                  </div>
+                  <div className="sheet-list">
+                    {students.map((student, index) => {
+                      const present = statusOf(student.id);
+                      return (
+                        <div className={`sheet-row ${present ? "" : "is-absent"}`} key={student.id}>
+                          <span className="sheet-index">{index + 1}</span>
+                          <span className="sheet-name">{student.name}</span>
+                          <div className="sheet-toggle" role="radiogroup" aria-label={`Status for ${student.name}`}>
+                            <button
+                              type="button"
+                              role="radio"
+                              aria-checked={present}
+                              className={present ? "on present" : ""}
+                              onClick={() => setStatuses(current => ({ ...current, [student.id]: true }))}
+                            >
+                              Present
+                            </button>
+                            <button
+                              type="button"
+                              role="radio"
+                              aria-checked={!present}
+                              className={!present ? "on absent" : ""}
+                              onClick={() => setStatuses(current => ({ ...current, [student.id]: false }))}
+                            >
+                              Absent
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
               ) : markRoom ? (
                 <EmptyState
                   icon="users"
@@ -425,28 +541,13 @@ export default function TeacherPortal({ user, onLogout }) {
               )}
 
               <div className="form-actions">
-                <button
-                  type="submit"
-                  disabled={saving || !markRoom || !markSubject || !students.length}
-                >
-                  {saving ? "Saving..." : "Save attendance"}
+                <button type="submit" disabled={saving || !sheetReady}>
+                  {saving ? "Saving..." : alreadySaved ? "Update attendance" : "Save attendance"}
                 </button>
               </div>
             </form>
           </Section>
-          <Section title="How it works">
-            <p className="panel-sub">
-              Attendance is saved per student, subject and date. Only your assigned
-              subjects appear here, and every record is stored under your teacher
-              account.
-            </p>
-            <ul className="panel-sub" style={{ paddingLeft: 18, marginBottom: 0 }}>
-              <li>Choose the class and subject you are teaching.</li>
-              <li>Keep the date set to today unless you are correcting a past session.</li>
-              <li>Mark each student present or absent, then save.</li>
-            </ul>
-          </Section>
-        </div>
+        )}
       </>
     );
   }
@@ -552,6 +653,8 @@ export default function TeacherPortal({ user, onLogout }) {
         <>
           <PageHeader title="Profile" subtitle="Your teacher account details." />
           <ProfileCard user={user} />
+          <div style={{ height: 16 }} />
+          <ChangePassword />
           <div style={{ height: 16 }} />
           <Section title="Teaching summary">
             <div className="portal-profile-grid">

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
 import Login from "./pages/Login";
 import AdminDashboard from "./pages/AdminDashboard";
 import TeacherPortal from "./pages/portal/TeacherPortal";
 import StudentPortal from "./pages/portal/StudentPortal";
-import { api, getToken, setToken } from "./api/client";
+import { api, getToken, setToken, SESSION_EXPIRED_EVENT } from "./api/client";
 
 const STORAGE_KEY = "attendx_user";
 
@@ -49,6 +50,27 @@ function App() {
   }, []);
 
   useEffect(() => {
+    function expire() {
+      if (getToken()) toast.error("Your session has expired. Please sign in again.");
+      setToken(null);
+      setUser(null);
+    }
+    // Re-check the session when the user returns to the tab, so a revoked or
+    // expired session is noticed even on pages that make no new requests.
+    function recheck() {
+      if (document.visibilityState === "visible" && getToken()) api.me().catch(() => {});
+    }
+    window.addEventListener(SESSION_EXPIRED_EVENT, expire);
+    window.addEventListener("focus", recheck);
+    document.addEventListener("visibilitychange", recheck);
+    return () => {
+      window.removeEventListener(SESSION_EXPIRED_EVENT, expire);
+      window.removeEventListener("focus", recheck);
+      document.removeEventListener("visibilitychange", recheck);
+    };
+  }, []);
+
+  useEffect(() => {
     try {
       if (user) localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
       else localStorage.removeItem(STORAGE_KEY);
@@ -70,13 +92,16 @@ function App() {
   }
 
   function handleLogout() {
+    // Revoke the token on the server; sign out locally either way.
+    api.logout().catch(() => {});
     setToken(null);
     setUser(null);
   }
 
   if (checking) {
     return (
-      <div className="login-page">
+      <div className="session-check">
+        <img className="brand-mark" src="/attendx-logo.png" alt="AttendX" />
         <div className="loading">Checking your session...</div>
       </div>
     );

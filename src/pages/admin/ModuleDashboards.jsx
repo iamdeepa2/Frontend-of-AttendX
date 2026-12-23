@@ -1,22 +1,15 @@
+import toast from "react-hot-toast";
 import { useMemo, useState } from "react";
 import useAsync from "../../hooks/useAsync";
 import { api } from "../../api/client";
 import Icon from "../../components/Icon";
 import { PageHeader, StatCard, EmptyState, LoadingState } from "../../components/ui";
-import {
-  DAYS,
-  todayISO,
-  formatDate,
-  formatBytes,
-  useLocalList,
-} from "./adminUtils";
-import {
-  Section,
-  PersonCell,
-  Chip,
-  Directory,
-} from "./adminShared";
-import AssignmentWorkspace from "./AssignmentWorkspace";
+import { downloadCSV, percentOf, rateTone, studentSummary } from "../../lib/helpers";
+import { formatDate, formatBytes } from "./adminUtils";
+import { Section, Chip, Directory } from "./adminShared";
+import PeopleDashboard, { SearchField } from "./PeopleDashboard";
+import AssignmentDashboard from "./AssignmentDashboard";
+import RegisterDashboard from "./RegisterDashboard";
 import DashboardOverview from "./DashboardOverview";
 import {
   AttendanceHistoryDashboard,
@@ -25,422 +18,7 @@ import {
   SettingsDashboard,
 } from "./AdminPages";
 
-export function TeachersDashboard({ data, onNavigate }) {
-  const teachers = data.teachers || [];
-  const classrooms = data.classrooms || [];
-  const subjects = data.subjects || [];
-  const assignments = classrooms.reduce((total, room) => total + (room.teacher_count || 0), 0);
-
-  return (
-    <>
-      <PageHeader title="Teachers" subtitle="Teaching staff, their contacts and classroom coverage." />
-      <div className="stat-grid">
-        <StatCard icon="user" label="Teachers" value={teachers.length} />
-        <StatCard icon="classroom" label="Classrooms" value={classrooms.length} tone="tone-slate" />
-        <StatCard icon="book" label="Subjects" value={subjects.length} tone="tone-slate" />
-        <StatCard icon="layers" label="Assignments" value={assignments} tone="tone-amber" />
-      </div>
-      <Section
-        title="Teacher directory"
-        action={<button type="button" onClick={() => onNavigate("classes")}>Open classes</button>}
-      >
-        <Directory
-          rows={teachers}
-          columns={[
-            { key: "name", label: "Teacher", render: row => <PersonCell name={row.name} /> },
-            { key: "email", label: "Email" },
-            { key: "phone", label: "Phone", render: row => row.phone || "—" },
-          ]}
-          emptyTitle="No teachers yet"
-          emptyText="Add teachers from a classroom to build your teaching directory."
-        />
-      </Section>
-    </>
-  );
-}
-
-export function StudentsDashboard({ data, onNavigate }) {
-  const students = data.students || [];
-  const classrooms = data.classrooms || [];
-  const enrolments = classrooms.reduce((total, room) => total + (room.student_count || 0), 0);
-  const average = classrooms.length ? Math.round(enrolments / classrooms.length) : 0;
-
-  return (
-    <>
-      <PageHeader title="Students" subtitle="Student records, enrolment totals and class distribution." />
-      <div className="stat-grid">
-        <StatCard icon="users" label="Students" value={students.length} />
-        <StatCard icon="classroom" label="Classrooms" value={classrooms.length} tone="tone-slate" />
-        <StatCard icon="layers" label="Enrolments" value={enrolments} tone="tone-slate" />
-        <StatCard icon="percent" label="Average class size" value={average} tone="tone-amber" />
-      </div>
-      <div className="dashboard-columns">
-        <Section title="Student directory">
-          <Directory
-            rows={students}
-            columns={[
-              { key: "name", label: "Student", render: row => <PersonCell name={row.name} /> },
-              { key: "email", label: "Email" },
-              { key: "phone", label: "Phone", render: row => row.phone || "—" },
-            ]}
-            emptyTitle="No students yet"
-            emptyText="Add students from a classroom to populate the student directory."
-          />
-        </Section>
-        <Section
-          title="Class membership"
-          action={<button type="button" className="btn-secondary btn-sm" onClick={() => onNavigate("classes")}>Manage</button>}
-        >
-          {classrooms.length ? (
-            <ul className="meter-list">
-              {classrooms.map(room => (
-                <li key={room.id}>
-                  <div className="meter-row">
-                    <span>{room.name}</span>
-                    <strong>{room.student_count ?? 0}</strong>
-                  </div>
-                  <div className="meter-track">
-                    <div
-                      className="meter-fill"
-                      style={{ width: `${Math.min(100, (room.student_count || 0) * 2)}%` }}
-                    />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <EmptyState title="No classrooms" text="Create a classroom to start enrolling students." />
-          )}
-        </Section>
-      </div>
-    </>
-  );
-}
-
-export function ParentsDashboard({ data }) {
-  const [parents, { add, remove }] = useLocalList("attendx_parents");
-  const [form, setForm] = useState({ name: "", email: "", student: "" });
-  const students = data.students || [];
-  const linked = new Set(parents.map(parent => parent.student).filter(Boolean)).size;
-
-  function submit(event) {
-    event.preventDefault();
-    if (!form.name.trim() || !form.email.trim()) return;
-    add({ name: form.name.trim(), email: form.email.trim(), student: form.student });
-    setForm({ name: "", email: "", student: "" });
-  }
-
-  return (
-    <>
-      <PageHeader title="Parents" subtitle="Guardian directory and links to enrolled students." />
-      <div className="stat-grid">
-        <StatCard icon="userCheck" label="Parents" value={parents.length} />
-        <StatCard icon="users" label="Linked students" value={linked} tone="tone-slate" />
-        <StatCard icon="users" label="Students" value={students.length} tone="tone-slate" />
-        <StatCard icon="alert" label="Unlinked" value={Math.max(0, students.length - linked)} tone="tone-amber" />
-      </div>
-      <div className="dashboard-columns">
-        <Section title="Parent directory">
-          <Directory
-            rows={parents}
-            columns={[
-              { key: "name", label: "Parent", render: row => <PersonCell name={row.name} /> },
-              { key: "email", label: "Email" },
-              { key: "student", label: "Student", render: row => row.student || "—" },
-              {
-                key: "actions",
-                label: "",
-                className: "actions",
-                render: row => (
-                  <button type="button" className="btn-danger btn-sm" onClick={() => remove(row.id)}>
-                    Remove
-                  </button>
-                ),
-              },
-            ]}
-            emptyTitle="No parents linked"
-            emptyText="Use the form to link a guardian to a student."
-          />
-        </Section>
-        <Section title="Link a parent">
-          <form className="form-box compact-form" onSubmit={submit}>
-            <div className="field">
-              <label htmlFor="parent-name">Parent name</label>
-              <input
-                id="parent-name"
-                value={form.name}
-                onChange={event => setForm({ ...form, name: event.target.value })}
-                placeholder="e.g. Ramesh Sharma"
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="parent-email">Email</label>
-              <input
-                id="parent-email"
-                type="email"
-                value={form.email}
-                onChange={event => setForm({ ...form, email: event.target.value })}
-                placeholder="parent@example.com"
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="parent-student">Student</label>
-              <select
-                id="parent-student"
-                value={form.student}
-                onChange={event => setForm({ ...form, student: event.target.value })}
-              >
-                <option value="">Select a student</option>
-                {students.map(student => (
-                  <option key={student.id} value={student.name}>
-                    {student.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="form-actions">
-              <button type="submit">Add parent</button>
-            </div>
-          </form>
-        </Section>
-      </div>
-    </>
-  );
-}
-
-export function StaffDashboard() {
-  const [staff, { add, remove }] = useLocalList("attendx_staff");
-  const [form, setForm] = useState({ name: "", role: "Administration", email: "" });
-  const roles = new Set(staff.map(person => person.role).filter(Boolean)).size;
-
-  function submit(event) {
-    event.preventDefault();
-    if (!form.name.trim()) return;
-    add({ name: form.name.trim(), role: form.role, email: form.email.trim() });
-    setForm({ name: "", role: "Administration", email: "" });
-  }
-
-  return (
-    <>
-      <PageHeader title="Staff" subtitle="Non-teaching team, roles and contact details." />
-      <div className="stat-grid">
-        <StatCard icon="shield" label="Staff" value={staff.length} />
-        <StatCard icon="layers" label="Roles" value={roles} tone="tone-slate" />
-        <StatCard icon="mail" label="With email" value={staff.filter(person => person.email).length} tone="tone-slate" />
-        <StatCard icon="userCheck" label="Active" value={staff.length} tone="tone-amber" />
-      </div>
-      <div className="dashboard-columns">
-        <Section title="Staff directory">
-          <Directory
-            rows={staff}
-            columns={[
-              { key: "name", label: "Name", render: row => <PersonCell name={row.name} /> },
-              { key: "role", label: "Role", render: row => <Chip tone="tone-green">{row.role}</Chip> },
-              { key: "email", label: "Email", render: row => row.email || "—" },
-              {
-                key: "actions",
-                label: "",
-                className: "actions",
-                render: row => (
-                  <button type="button" className="btn-danger btn-sm" onClick={() => remove(row.id)}>
-                    Remove
-                  </button>
-                ),
-              },
-            ]}
-            emptyTitle="No staff records"
-            emptyText="Add administrative and support staff to this directory."
-          />
-        </Section>
-        <Section title="Add staff member">
-          <form className="form-box compact-form" onSubmit={submit}>
-            <div className="field">
-              <label htmlFor="staff-name">Full name</label>
-              <input
-                id="staff-name"
-                value={form.name}
-                onChange={event => setForm({ ...form, name: event.target.value })}
-                placeholder="e.g. Sita Karki"
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="staff-role">Role</label>
-              <select
-                id="staff-role"
-                value={form.role}
-                onChange={event => setForm({ ...form, role: event.target.value })}
-              >
-                <option>Administration</option>
-                <option>Accounts</option>
-                <option>Library</option>
-                <option>Transport</option>
-                <option>Support</option>
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="staff-email">Email</label>
-              <input
-                id="staff-email"
-                type="email"
-                value={form.email}
-                onChange={event => setForm({ ...form, email: event.target.value })}
-                placeholder="staff@example.com"
-              />
-            </div>
-            <div className="form-actions">
-              <button type="submit">Add staff</button>
-            </div>
-          </form>
-        </Section>
-      </div>
-    </>
-  );
-}
-
-export function ClassAttendanceDashboard({ data }) {
-  const [date, setDate] = useState("");
-  const [classroomId, setClassroomId] = useState("");
-  const [subjectId, setSubjectId] = useState("");
-  const [teacherId, setTeacherId] = useState("");
-  const attendance = useAsync(
-    () =>
-      api.getAttendance({
-        date,
-        classroom_id: classroomId,
-        subject_id: subjectId,
-        teacher_id: teacherId,
-      }),
-    [date, classroomId, subjectId, teacherId]
-  );
-  const rooms = data.classrooms || [];
-  const subjects = data.subjects || [];
-  const teachers = data.teachers || [];
-  const records = attendance.data || [];
-  const present = records.filter(record => record.present).length;
-  const rate = records.length ? Math.round((present / records.length) * 100) : 0;
-  const hasFilters = Boolean(date || classroomId || subjectId || teacherId);
-  const loading = attendance.loading && !attendance.data;
-
-  return (
-    <>
-      <PageHeader title="Class Attendance" subtitle="Filter the live attendance register by date, classroom, subject or teacher." />
-      <div className="stat-grid">
-        <StatCard icon="clipboard" label="Records" value={loading ? "—" : records.length} />
-        <StatCard icon="userCheck" label="Present" value={loading ? "—" : present} tone="tone-green" />
-        <StatCard icon="alert" label="Absent" value={loading ? "—" : records.length - present} tone="tone-amber" />
-        <StatCard icon="percent" label="Attendance rate" value={loading ? "—" : `${rate}%`} tone="tone-slate" />
-      </div>
-      <Section title="Attendance register">
-        <div className="field-row" style={{ marginBottom: 16 }}>
-          <div className="field">
-            <label htmlFor="register-date">Date</label>
-            <input
-              id="register-date"
-              type="date"
-              value={date}
-              onChange={event => setDate(event.target.value)}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="register-classroom">Classroom</label>
-            <select
-              id="register-classroom"
-              value={classroomId}
-              onChange={event => setClassroomId(event.target.value)}
-            >
-              <option value="">All classrooms</option>
-              {rooms.map(room => (
-                <option key={room.id} value={room.id}>
-                  {room.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor="register-subject">Subject</label>
-            <select
-              id="register-subject"
-              value={subjectId}
-              onChange={event => setSubjectId(event.target.value)}
-            >
-              <option value="">All subjects</option>
-              {subjects.map(subject => (
-                <option key={subject.id} value={subject.id}>
-                  {subject.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor="register-teacher">Teacher</label>
-            <select
-              id="register-teacher"
-              value={teacherId}
-              onChange={event => setTeacherId(event.target.value)}
-            >
-              <option value="">All teachers</option>
-              {teachers.map(teacher => (
-                <option key={teacher.id} value={teacher.id}>
-                  {teacher.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-        {hasFilters && (
-          <div className="form-actions" style={{ marginTop: 0, marginBottom: 16 }}>
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={() => {
-                setDate("");
-                setClassroomId("");
-                setSubjectId("");
-                setTeacherId("");
-              }}
-            >
-              Clear filters
-            </button>
-          </div>
-        )}
-        {loading ? (
-          <LoadingState label="Loading attendance..." />
-        ) : (
-          <Directory
-            rows={records}
-            columns={[
-              { key: "student_name", label: "Student", render: row => <PersonCell name={row.student_name} /> },
-              { key: "roll_no", label: "Roll no", render: row => row.roll_no || "—" },
-              { key: "subject_name", label: "Subject" },
-              { key: "classroom_name", label: "Classroom", render: row => row.classroom_name || "—" },
-              { key: "date", label: "Date", render: row => formatDate(row.date) },
-              {
-                key: "present",
-                label: "Status",
-                render: row => (
-                  <Chip tone={row.present ? "tone-green" : "tone-red"}>
-                    {row.present ? "Present" : "Absent"}
-                  </Chip>
-                ),
-              },
-            ]}
-            emptyTitle="No attendance records"
-            emptyText={
-              attendance.error ||
-              "No attendance matches these filters. Clear the filters to see all records."
-            }
-          />
-        )}
-      </Section>
-    </>
-  );
-}
-
-export function TeacherAssignmentDashboard({ data }) {
-  return <AssignmentWorkspace data={data} />;
-}
-
-export function SubjectsDashboard({ data, onSubjectsChanged }) {
+export function SubjectsDashboard({ data, reload }) {
   const subjects = data.subjects || [];
   const rooms = data.classrooms || [];
   const details = useAsync(
@@ -449,425 +27,210 @@ export function SubjectsDashboard({ data, onSubjectsChanged }) {
   );
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
+  const [query, setQuery] = useState("");
+  const [editing, setEditing] = useState(null);
+
   const usage = useMemo(() => {
     const map = new Map();
+    const entry = id => {
+      if (!map.has(id)) map.set(id, { classes: [], teachers: 0 });
+      return map.get(id);
+    };
     (details.data || []).forEach(room => {
-      (room.subjects || []).forEach(subject => {
-        const entry = map.get(subject.name) || { classes: 0, teachers: 0 };
-        entry.classes += 1;
-        map.set(subject.name, entry);
-      });
-      (room.teachers || []).forEach(teacher => {
+      (room.subjects || []).forEach(subject => entry(subject.id).classes.push(room.name));
+      (room.teachers || []).forEach(teacher =>
         (teacher.subjects || []).forEach(subject => {
-          const entry = map.get(subject.name) || { classes: 0, teachers: 0 };
-          entry.teachers += 1;
-          map.set(subject.name, entry);
-        });
-      });
+          entry(subject.id).teachers += 1;
+        })
+      );
     });
     return map;
   }, [details.data]);
-  const used = subjects.filter(subject => usage.get(subject.name)?.classes).length;
+
+  const used = subjects.filter(subject => usage.get(subject.id)?.classes.length).length;
+  const unstaffed = subjects.filter(
+    subject => usage.get(subject.id)?.classes.length && !usage.get(subject.id)?.teachers
+  ).length;
+  const needle = query.trim().toLowerCase();
+  const rows = subjects
+    .filter(subject => !needle || subject.name.toLowerCase().includes(needle))
+    .map(subject => ({
+      ...subject,
+      classes: usage.get(subject.id)?.classes || [],
+      teachers: usage.get(subject.id)?.teachers || 0,
+    }));
+
+  function refresh() {
+    reload?.subjects?.();
+    reload?.classrooms?.();
+    details.reload();
+  }
 
   async function submit(event) {
     event.preventDefault();
     if (!name.trim()) return;
     setSaving(true);
     try {
-      await api.createSubject(name.trim());
+      const res = await api.createSubject(name.trim());
+      toast.success(res?.message || "Subject added.");
       setName("");
-      details.reload();
-      onSubjectsChanged?.();
+      refresh();
+    } catch (err) {
+      toast.error(err.message || "Could not add the subject.");
     } finally {
       setSaving(false);
     }
   }
 
+  async function saveRename(event) {
+    event.preventDefault();
+    if (!editing?.name.trim()) return;
+    setSaving(true);
+    try {
+      await api.updateSubject({ id: editing.id, name: editing.name.trim() });
+      toast.success("Subject renamed.");
+      setEditing(null);
+      refresh();
+    } catch (err) {
+      toast.error(err.message || "Could not rename the subject.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function remove(subject) {
+    const warn = `Delete ${subject.name}? It is removed from every classroom and teacher, and all attendance recorded for it is deleted. This cannot be undone.`;
+    if (!window.confirm(warn)) return;
+    try {
+      await api.deleteSubject(subject.id);
+      toast.success(`${subject.name} deleted.`);
+      refresh();
+    } catch (err) {
+      toast.error(err.message || "Could not delete the subject.");
+    }
+  }
+
   return (
     <>
-      <PageHeader title="Subjects" subtitle="Subject catalogue and how widely each subject is taught." />
+      <PageHeader title="Subjects" subtitle="The subject catalogue, where each subject is taught and whether it has a teacher." />
       <div className="stat-grid">
-        <StatCard icon="book" label="Subjects" value={subjects.length} />
-        <StatCard icon="classroom" label="In use" value={used} tone="tone-green" />
-        <StatCard icon="alert" label="Unused" value={subjects.length - used} tone="tone-amber" />
-        <StatCard icon="layers" label="Class links" value={Array.from(usage.values()).reduce((sum, item) => sum + item.classes, 0)} tone="tone-slate" />
+        <StatCard icon="book" label="Subjects" value={subjects.length} tone="tone-blue" />
+        <StatCard icon="classroom" label="In a classroom" value={used} tone="tone-green" />
+        <StatCard icon="alert" label="Not in any classroom" value={subjects.length - used} tone="tone-slate" />
+        <StatCard
+          icon="userCheck"
+          label="Without a teacher"
+          value={unstaffed}
+          tone="tone-amber"
+          meta="In a class, nobody assigned"
+        />
       </div>
-      <FormRow title="Add a subject" onSubmit={submit}>
+      <form className="inline-add-bar" onSubmit={submit}>
+        <span className="inline-add-title">Add a subject</span>
         <input
           value={name}
           onChange={event => setName(event.target.value)}
           placeholder="e.g. Operating Systems"
           aria-label="Subject name"
         />
-        <button type="submit" disabled={saving}>
+        <button type="submit" disabled={saving || !name.trim()}>
           {saving ? "Adding..." : "Add subject"}
         </button>
-      </FormRow>
-      <Section title="Subject catalogue">
+      </form>
+      <Section
+        title="Subject catalogue"
+        action={<SearchField id="subject-search" value={query} onChange={setQuery} placeholder="Search subjects" />}
+      >
         {details.loading && !details.data ? (
           <LoadingState label="Loading subject usage..." />
         ) : (
           <Directory
-            rows={subjects.map(subject => ({
-              ...subject,
-              classes: usage.get(subject.name)?.classes || 0,
-              teachers: usage.get(subject.name)?.teachers || 0,
-            }))}
+            rows={rows}
             columns={[
-              { key: "name", label: "Subject" },
-              { key: "classes", label: "Classrooms", render: row => row.classes },
-              { key: "teachers", label: "Teacher assignments", render: row => row.teachers },
               {
-                key: "status",
+                key: "name",
+                label: "Subject",
+                render: row =>
+                  editing?.id === row.id ? (
+                    <form className="inline-add" onSubmit={saveRename}>
+                      <input
+                        autoFocus
+                        aria-label={`New name for ${row.name}`}
+                        value={editing.name}
+                        onChange={event => setEditing({ ...editing, name: event.target.value })}
+                      />
+                      <button type="submit" className="btn-sm" disabled={saving}>
+                        Save
+                      </button>
+                      <button type="button" className="btn-secondary btn-sm" onClick={() => setEditing(null)}>
+                        Cancel
+                      </button>
+                    </form>
+                  ) : (
+                    <strong>{row.name}</strong>
+                  ),
+              },
+              {
+                key: "classes",
+                label: "Classrooms",
+                render: row =>
+                  row.classes.length ? (
+                    <div className="portal-chip-row">
+                      {row.classes.map(room => (
+                        <Chip key={room} tone="tone-blue">
+                          {room}
+                        </Chip>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="muted">—</span>
+                  ),
+              },
+              {
+                key: "teachers",
                 label: "Status",
+                render: row =>
+                  !row.classes.length ? (
+                    <Chip tone="tone-slate">Unused</Chip>
+                  ) : row.teachers ? (
+                    <Chip tone="tone-green">
+                      {row.teachers} teacher{row.teachers === 1 ? "" : "s"}
+                    </Chip>
+                  ) : (
+                    <Chip tone="tone-amber">No teacher</Chip>
+                  ),
+              },
+              {
+                key: "actions",
+                label: "Actions",
+                className: "actions",
                 render: row => (
-                  <Chip tone={row.classes ? "tone-green" : "tone-slate"}>
-                    {row.classes ? "Active" : "Unused"}
-                  </Chip>
+                  <>
+                    <button
+                      type="button"
+                      className="btn-secondary btn-sm"
+                      onClick={() => setEditing({ id: row.id, name: row.name })}
+                    >
+                      Rename
+                    </button>
+                    <button type="button" className="btn-danger btn-sm" onClick={() => remove(row)}>
+                      Delete
+                    </button>
+                  </>
                 ),
               },
             ]}
-            emptyTitle="No subjects yet"
-            emptyText="Add your first subject above, then attach it to a classroom."
+            emptyTitle={query ? "No matches" : "No subjects yet"}
+            emptyText={query ? "Try a different name." : "Add your first subject above, then attach it to a classroom."}
           />
         )}
-      </Section>
-    </>
-  );
-}
-
-function FormRow({ title, onSubmit, children }) {
-  return (
-    <form className="inline-add-bar" onSubmit={onSubmit}>
-      <span className="inline-add-title">{title}</span>
-      {children}
-    </form>
-  );
-}
-
-export function DepartmentsDashboard() {
-  const [departments, { add, remove }] = useLocalList("attendx_departments");
-  const [form, setForm] = useState({ name: "", head: "" });
-
-  function submit(event) {
-    event.preventDefault();
-    if (!form.name.trim()) return;
-    add({ name: form.name.trim(), head: form.head.trim() });
-    setForm({ name: "", head: "" });
-  }
-
-  return (
-    <>
-      <PageHeader title="Departments" subtitle="Academic departments and the people leading them." />
-      <div className="stat-grid">
-        <StatCard icon="building" label="Departments" value={departments.length} />
-        <StatCard icon="userCheck" label="Heads assigned" value={departments.filter(item => item.head).length} tone="tone-slate" />
-        <StatCard icon="layers" label="Coverage" value={`${departments.length ? 100 : 0}%`} tone="tone-green" />
-        <StatCard icon="alert" label="Unassigned heads" value={departments.filter(item => !item.head).length} tone="tone-amber" />
-      </div>
-      <FormRow title="New department" onSubmit={submit}>
-        <input
-          value={form.name}
-          onChange={event => setForm({ ...form, name: event.target.value })}
-          placeholder="Department name"
-          aria-label="Department name"
-        />
-        <input
-          value={form.head}
-          onChange={event => setForm({ ...form, head: event.target.value })}
-          placeholder="Head of department"
-          aria-label="Head of department"
-        />
-        <button type="submit">Add department</button>
-      </FormRow>
-      <Section title="Department board">
-        {departments.length ? (
-          <div className="card-grid">
-            {departments.map(department => (
-              <article className="entity-card" key={department.id}>
-                <div className="entity-icon">
-                  <Icon name="building" size={20} />
-                </div>
-                <div className="entity-body">
-                  <h4>{department.name}</h4>
-                  <p>{department.head || "Head not assigned"}</p>
-                </div>
-                <button
-                  type="button"
-                  className="btn-danger btn-sm"
-                  onClick={() => remove(department.id)}
-                >
-                  Remove
-                </button>
-              </article>
-            ))}
-          </div>
-        ) : (
-          <EmptyState
-            icon="building"
-            title="No departments yet"
-            text="Create departments to organise subjects and teaching teams."
-          />
-        )}
-      </Section>
-    </>
-  );
-}
-
-export function SessionsDashboard() {
-  const [sessions, { add, remove }] = useLocalList("attendx_sessions");
-  const [form, setForm] = useState({ name: "", start: "", end: "" });
-  const today = todayISO();
-  const statusOf = session => {
-    if (session.start && session.start > today) return "Upcoming";
-    if (session.end && session.end < today) return "Completed";
-    return "Active";
-  };
-
-  function submit(event) {
-    event.preventDefault();
-    if (!form.name.trim()) return;
-    add({ name: form.name.trim(), start: form.start, end: form.end });
-    setForm({ name: "", start: "", end: "" });
-  }
-
-  return (
-    <>
-      <PageHeader title="Academic Sessions" subtitle="Session timeline from enrolment through completion." />
-      <div className="stat-grid">
-        <StatCard icon="calendar" label="Sessions" value={sessions.length} />
-        <StatCard icon="clock" label="Active" value={sessions.filter(item => statusOf(item) === "Active").length} tone="tone-green" />
-        <StatCard icon="arrowRight" label="Upcoming" value={sessions.filter(item => statusOf(item) === "Upcoming").length} tone="tone-slate" />
-        <StatCard icon="award" label="Completed" value={sessions.filter(item => statusOf(item) === "Completed").length} tone="tone-amber" />
-      </div>
-      <FormRow title="New session" onSubmit={submit}>
-        <input
-          value={form.name}
-          onChange={event => setForm({ ...form, name: event.target.value })}
-          placeholder="e.g. 2026-27"
-          aria-label="Session name"
-        />
-        <input
-          type="date"
-          value={form.start}
-          onChange={event => setForm({ ...form, start: event.target.value })}
-          aria-label="Start date"
-        />
-        <input
-          type="date"
-          value={form.end}
-          onChange={event => setForm({ ...form, end: event.target.value })}
-          aria-label="End date"
-        />
-        <button type="submit">Add session</button>
-      </FormRow>
-      <Section title="Session timeline">
-        {sessions.length ? (
-          <ol className="timeline">
-            {sessions.map(session => {
-              const status = statusOf(session);
-              return (
-                <li className="timeline-item" key={session.id}>
-                  <span className="timeline-dot" />
-                  <div className="timeline-card">
-                    <div className="timeline-head">
-                      <h4>{session.name}</h4>
-                      <Chip tone={status === "Active" ? "tone-green" : status === "Upcoming" ? "tone-slate" : "tone-amber"}>
-                        {status}
-                      </Chip>
-                    </div>
-                    <p>
-                      {formatDate(session.start)} — {formatDate(session.end)}
-                    </p>
-                    <button type="button" className="btn-secondary btn-sm" onClick={() => remove(session.id)}>
-                      Remove
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        ) : (
-          <EmptyState
-            icon="calendar"
-            title="No academic sessions"
-            text="Create a session to group classes, exams and attendance by academic year."
-          />
-        )}
-      </Section>
-    </>
-  );
-}
-
-export function TimetablesDashboard({ data }) {
-  const [entries, { add, remove }] = useLocalList("attendx_timetables");
-  const rooms = data.classrooms || [];
-  const subjects = data.subjects || [];
-  const [form, setForm] = useState({ classroom: "", day: "Monday", time: "09:00", subject: "" });
-  const days = DAYS.filter(day => entries.some(entry => entry.day === day) || DAYS.includes(day));
-
-  function submit(event) {
-    event.preventDefault();
-    if (!form.classroom || !form.subject) return;
-    add({ ...form });
-    setForm({ ...form, subject: "" });
-  }
-
-  return (
-    <>
-      <PageHeader title="Timetables" subtitle="Weekly period plan for every classroom." />
-      <div className="stat-grid">
-        <StatCard icon="clock" label="Periods" value={entries.length} />
-        <StatCard icon="calendar" label="Days used" value={new Set(entries.map(entry => entry.day)).size} />
-        <StatCard icon="classroom" label="Classrooms" value={new Set(entries.map(entry => entry.classroom)).size} tone="tone-slate" />
-        <StatCard icon="book" label="Subjects" value={new Set(entries.map(entry => entry.subject)).size} tone="tone-amber" />
-      </div>
-      <FormRow title="Add period" onSubmit={submit}>
-        <select
-          value={form.classroom}
-          onChange={event => setForm({ ...form, classroom: event.target.value })}
-          aria-label="Classroom"
-        >
-          <option value="">Classroom</option>
-          {rooms.map(room => (
-            <option key={room.id} value={room.name}>{room.name}</option>
-          ))}
-        </select>
-        <select value={form.day} onChange={event => setForm({ ...form, day: event.target.value })} aria-label="Day">
-          {DAYS.map(day => <option key={day} value={day}>{day}</option>)}
-        </select>
-        <input
-          type="time"
-          value={form.time}
-          onChange={event => setForm({ ...form, time: event.target.value })}
-          aria-label="Start time"
-        />
-        <select
-          value={form.subject}
-          onChange={event => setForm({ ...form, subject: event.target.value })}
-          aria-label="Subject"
-        >
-          <option value="">Subject</option>
-          {subjects.map(subject => (
-            <option key={subject.id} value={subject.name}>{subject.name}</option>
-          ))}
-        </select>
-        <button type="submit">Add period</button>
-      </FormRow>
-      <Section title="Weekly board">
-        <div className="week-board">
-          {days.map(day => (
-            <div className="week-column" key={day}>
-              <h4>{day}</h4>
-              {entries.filter(entry => entry.day === day).length ? (
-                entries
-                  .filter(entry => entry.day === day)
-                  .sort((a, b) => a.time.localeCompare(b.time))
-                  .map(entry => (
-                    <div className="period-card" key={entry.id}>
-                      <div className="period-time">{entry.time}</div>
-                      <strong>{entry.subject}</strong>
-                      <span>{entry.classroom}</span>
-                      <button type="button" className="btn-ghost btn-sm" onClick={() => remove(entry.id)}>
-                        Remove
-                      </button>
-                    </div>
-                  ))
-              ) : (
-                <p className="week-empty">No periods</p>
-              )}
-            </div>
-          ))}
-        </div>
-      </Section>
-    </>
-  );
-}
-
-export function ExamsDashboard() {
-  const [exams, { add, remove }] = useLocalList("attendx_exams");
-  const [form, setForm] = useState({ name: "", classroom: "", date: "", type: "Midterm" });
-  const today = todayISO();
-
-  function submit(event) {
-    event.preventDefault();
-    if (!form.name.trim()) return;
-    add({ ...form, name: form.name.trim() });
-    setForm({ name: "", classroom: "", date: "", type: "Midterm" });
-  }
-
-  return (
-    <>
-      <PageHeader title="Exams" subtitle="Examination schedule and completion status." />
-      <div className="stat-grid">
-        <StatCard icon="fileText" label="Exams" value={exams.length} />
-        <StatCard icon="clock" label="Upcoming" value={exams.filter(exam => !exam.date || exam.date >= today).length} tone="tone-slate" />
-        <StatCard icon="award" label="Completed" value={exams.filter(exam => exam.date && exam.date < today).length} tone="tone-green" />
-        <StatCard icon="layers" label="Types" value={new Set(exams.map(exam => exam.type)).size} tone="tone-amber" />
-      </div>
-      <FormRow title="Schedule exam" onSubmit={submit}>
-        <input
-          value={form.name}
-          onChange={event => setForm({ ...form, name: event.target.value })}
-          placeholder="Exam name"
-          aria-label="Exam name"
-        />
-        <input
-          value={form.classroom}
-          onChange={event => setForm({ ...form, classroom: event.target.value })}
-          placeholder="Classroom"
-          aria-label="Classroom"
-        />
-        <input
-          type="date"
-          value={form.date}
-          onChange={event => setForm({ ...form, date: event.target.value })}
-          aria-label="Exam date"
-        />
-        <select value={form.type} onChange={event => setForm({ ...form, type: event.target.value })} aria-label="Exam type">
-          <option>Midterm</option>
-          <option>Preboard</option>
-          <option>Board</option>
-        </select>
-        <button type="submit">Add exam</button>
-      </FormRow>
-      <Section title="Exam schedule">
-        <Directory
-          rows={[...exams].sort((a, b) => (a.date || "").localeCompare(b.date || ""))}
-          columns={[
-            { key: "name", label: "Exam" },
-            { key: "classroom", label: "Classroom", render: row => row.classroom || "—" },
-            { key: "type", label: "Type", render: row => <Chip tone="tone-slate">{row.type}</Chip> },
-            { key: "date", label: "Date", render: row => formatDate(row.date) },
-            {
-              key: "status",
-              label: "Status",
-              render: row => (
-                <Chip tone={row.date && row.date < today ? "tone-amber" : "tone-green"}>
-                  {row.date && row.date < today ? "Completed" : "Upcoming"}
-                </Chip>
-              ),
-            },
-            {
-              key: "actions",
-              label: "",
-              className: "actions",
-              render: row => (
-                <button type="button" className="btn-danger btn-sm" onClick={() => remove(row.id)}>
-                  Remove
-                </button>
-              ),
-            },
-          ]}
-          emptyTitle="No exams scheduled"
-          emptyText="Schedule an exam above to build the examination calendar."
-        />
       </Section>
     </>
   );
 }
 
 const MAX_NOTICE_PHOTO = 2 * 1024 * 1024;
+const AUDIENCES = ["Everyone", "Students", "Teachers"];
 const EMPTY_NOTICE_FORM = { title: "", audience: "Everyone", message: "", photo: null };
 
 export function NoticesDashboard() {
@@ -894,12 +257,7 @@ export function NoticesDashboard() {
       setError("");
       setForm(current => ({
         ...current,
-        photo: {
-          name: file.name,
-          size: file.size,
-          type: file.type,
-          dataUrl: reader.result,
-        },
+        photo: { name: file.name, size: file.size, type: file.type, dataUrl: reader.result },
       }));
     };
     reader.onerror = () => setError("Could not read that photo. Please try another image.");
@@ -922,6 +280,7 @@ export function NoticesDashboard() {
         photo: form.photo?.dataUrl || "",
         published: true,
       });
+      toast.success(`Notice published to ${form.audience.toLowerCase()}.`);
       setForm(EMPTY_NOTICE_FORM);
       noticesQuery.reload();
     } catch (err) {
@@ -934,39 +293,43 @@ export function NoticesDashboard() {
   async function togglePublished(notice) {
     try {
       await api.updateNotice(notice.id, { published: !notice.published });
+      toast.success(notice.published ? "Notice hidden." : "Notice published.");
       noticesQuery.reload();
     } catch (err) {
-      setError(err.message || "Could not update the notice.");
+      toast.error(err.message || "Could not update the notice.");
     }
   }
 
   async function removeNotice(notice) {
-    if (!confirm(`Delete "${notice.title}"?`)) return;
+    if (!window.confirm(`Delete "${notice.title}"?`)) return;
     try {
       await api.deleteNotice(notice.id);
+      toast.success("Notice deleted.");
       noticesQuery.reload();
     } catch (err) {
-      setError(err.message || "Could not delete the notice.");
+      toast.error(err.message || "Could not delete the notice.");
     }
   }
 
   return (
     <>
-      <PageHeader title="Notices" subtitle="Publish photo announcements and written updates for students, parents and staff." />
+      <PageHeader title="Notices" subtitle="Publish announcements, with an optional photo, to students, teachers or everyone." />
       <div className="stat-grid">
-        <StatCard icon="megaphone" label="Notices" value={notices.length} />
+        <StatCard icon="megaphone" label="Notices" value={notices.length} tone="tone-blue" />
         <StatCard icon="eye" label="Published" value={notices.filter(notice => notice.published).length} tone="tone-green" />
         <StatCard icon="eyeOff" label="Hidden" value={notices.filter(notice => !notice.published).length} tone="tone-amber" />
-        <StatCard icon="users" label="Audiences" value={new Set(notices.map(notice => notice.audience)).size} tone="tone-slate" />
+        <StatCard icon="users" label="Audiences used" value={new Set(notices.map(notice => notice.audience)).size} tone="tone-slate" />
       </div>
       <div className="dashboard-columns">
         <Section title="Notice board">
           {noticesQuery.loading && !noticesQuery.data ? (
             <LoadingState label="Loading notices..." />
+          ) : noticesQuery.error ? (
+            <EmptyState icon="alert" title="Could not load notices" text={noticesQuery.error} />
           ) : notices.length ? (
             <div className="notice-feed">
               {notices.map(notice => (
-                <article className="notice-card" key={notice.id}>
+                <article className={`notice-card ${notice.published ? "" : "is-hidden"}`} key={notice.id}>
                   <div className="notice-head">
                     <h4>{notice.title}</h4>
                     <Chip tone={notice.published ? "tone-green" : "tone-slate"}>
@@ -974,32 +337,17 @@ export function NoticesDashboard() {
                     </Chip>
                   </div>
                   {notice.photo && (
-                    <a
-                      className="notice-photo"
-                      href={notice.photo}
-                      target="_blank"
-                      rel="noreferrer"
-                      title="Open attached photo"
-                    >
-                      <img
-                        src={notice.photo}
-                        alt="Notice attachment"
-                        loading="lazy"
-                      />
+                    <a className="notice-photo" href={notice.photo} target="_blank" rel="noreferrer" title="Open attached photo">
+                      <img src={notice.photo} alt="Notice attachment" loading="lazy" />
                     </a>
                   )}
                   {notice.message && <p>{notice.message}</p>}
                   <div className="notice-meta">
                     <span>{notice.audience}</span>
                     <span>{formatDate(notice.date)}</span>
-                    {notice.photo && <span>Photo attached</span>}
                   </div>
                   <div className="notice-actions">
-                    <button
-                      type="button"
-                      className="btn-secondary btn-sm"
-                      onClick={() => togglePublished(notice)}
-                    >
+                    <button type="button" className="btn-secondary btn-sm" onClick={() => togglePublished(notice)}>
                       {notice.published ? "Hide" : "Publish"}
                     </button>
                     <button type="button" className="btn-danger btn-sm" onClick={() => removeNotice(notice)}>
@@ -1010,11 +358,7 @@ export function NoticesDashboard() {
               ))}
             </div>
           ) : (
-            <EmptyState
-              icon="megaphone"
-              title="No notices yet"
-              text="Publish your first announcement to keep everyone informed."
-            />
+            <EmptyState icon="megaphone" title="No notices yet" text="Publish your first announcement to keep everyone informed." />
           )}
         </Section>
         <Section title="Write a notice">
@@ -1024,6 +368,7 @@ export function NoticesDashboard() {
               <input
                 id="notice-title"
                 value={form.title}
+                maxLength={200}
                 onChange={event => setForm({ ...form, title: event.target.value })}
                 placeholder="Notice title"
               />
@@ -1035,11 +380,9 @@ export function NoticesDashboard() {
                 value={form.audience}
                 onChange={event => setForm({ ...form, audience: event.target.value })}
               >
-                <option>Everyone</option>
-                <option>Students</option>
-                <option>Parents</option>
-                <option>Teachers</option>
-                <option>Staff</option>
+                {AUDIENCES.map(audience => (
+                  <option key={audience}>{audience}</option>
+                ))}
               </select>
             </div>
             <div className="field">
@@ -1055,11 +398,7 @@ export function NoticesDashboard() {
             <div className="field">
               <span className="field-label">Photo (optional)</span>
               {form.photo?.dataUrl && (
-                <img
-                  className="notice-photo-thumb"
-                  src={form.photo.dataUrl}
-                  alt="Selected notice attachment preview"
-                />
+                <img className="notice-photo-thumb" src={form.photo.dataUrl} alt="Selected notice attachment preview" />
               )}
               <label className="file-field">
                 <span className="file-field-icon">
@@ -1068,17 +407,11 @@ export function NoticesDashboard() {
                 <span className="file-field-copy">
                   <strong>{form.photo ? form.photo.name : "Attach a photo"}</strong>
                   <span>
-                    {form.photo
-                      ? `${formatBytes(form.photo.size)} · ready to publish`
-                      : "JPG, PNG, GIF or WebP · max 2 MB"}
+                    {form.photo ? `${formatBytes(form.photo.size)} · ready to publish` : "JPG, PNG, GIF or WebP · max 2 MB"}
                   </span>
                 </span>
                 {form.photo && <span className="file-field-state">Attached</span>}
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/gif,image/webp"
-                  onChange={attachPhoto}
-                />
+                <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" onChange={attachPhoto} />
               </label>
               {form.photo && (
                 <button
@@ -1092,7 +425,9 @@ export function NoticesDashboard() {
             </div>
             {error && <p className="form-alert">{error}</p>}
             <div className="form-actions">
-              <button type="submit" disabled={busy}>{busy ? "Publishing..." : "Publish notice"}</button>
+              <button type="submit" disabled={busy}>
+                {busy ? "Publishing..." : "Publish notice"}
+              </button>
             </div>
           </form>
         </Section>
@@ -1101,13 +436,57 @@ export function NoticesDashboard() {
   );
 }
 
+const REPORT_TYPES = {
+  students: {
+    label: "Student-wise attendance",
+    hint: "Present, absent and percentage for every student.",
+  },
+  subjects: {
+    label: "Subject-wise attendance",
+    hint: "Attendance per subject and classroom.",
+  },
+  low: {
+    label: "Low attendance list",
+    hint: "Only students below the threshold you choose.",
+  },
+};
+
+function subjectSummary(records) {
+  const map = new Map();
+  records.forEach(record => {
+    const key = `${record.classroom_id}:${record.subject_id}`;
+    const entry = map.get(key) || {
+      id: key,
+      subject: record.subject_name,
+      classroom: record.classroom_name || "—",
+      sessions: new Set(),
+      total: 0,
+      present: 0,
+    };
+    entry.total += 1;
+    entry.sessions.add(record.date);
+    if (record.present) entry.present += 1;
+    map.set(key, entry);
+  });
+  return [...map.values()]
+    .map(entry => ({
+      ...entry,
+      sessions: entry.sessions.size,
+      absent: entry.total - entry.present,
+      rate: percentOf(entry.present, entry.total),
+    }))
+    .sort((a, b) => a.classroom.localeCompare(b.classroom) || a.subject.localeCompare(b.subject));
+}
+
 export function ReportsDashboard({ data }) {
-  const attendance = useAsync(() => api.getAttendance(), []);
   const rooms = data.classrooms || [];
-  const [type, setType] = useState("attendance");
+  const subjects = data.subjects || [];
+  const [type, setType] = useState("students");
   const [classroomId, setClassroomId] = useState("");
+  const [subjectId, setSubjectId] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [threshold, setThreshold] = useState(75);
   const [report, setReport] = useState(null);
   const [generating, setGenerating] = useState(false);
   const [reportError, setReportError] = useState("");
@@ -1121,32 +500,31 @@ export function ReportsDashboard({ data }) {
     setGenerating(true);
     setReportError("");
     try {
-      const records =
-        type === "attendance"
-          ? await api.getAttendance({
-              from_date: from,
-              to_date: to,
-              classroom_id: classroomId,
-            })
-          : (attendance.data || []).filter(record => {
-              if (classroomId && String(record.classroom_id) !== classroomId) return false;
-              if (from && record.date < from) return false;
-              if (to && record.date > to) return false;
-              return true;
-            });
+      const records = await api.getAttendance({
+        from_date: from,
+        to_date: to,
+        classroom_id: classroomId,
+        subject_id: subjectId,
+      });
       const present = records.filter(record => record.present).length;
+      const perStudent = studentSummary(records);
+      const rows =
+        type === "subjects"
+          ? subjectSummary(records)
+          : type === "low"
+            ? perStudent.filter(row => row.rate < threshold)
+            : perStudent;
       setReport({
         type,
+        rows,
         classroom: rooms.find(room => String(room.id) === classroomId)?.name || "All classrooms",
+        subject: subjects.find(subject => String(subject.id) === subjectId)?.name || "All subjects",
         from,
         to,
+        threshold,
         records: records.length,
-        present,
-        absent: records.length - present,
-        rate: records.length ? Math.round((present / records.length) * 100) : 0,
-        students: (data.students || []).length,
-        teachers: (data.teachers || []).length,
-        subjects: (data.subjects || []).length,
+        students: perStudent.length,
+        rate: percentOf(present, records.length),
         generatedAt: new Date().toLocaleString(),
       });
     } catch (error) {
@@ -1157,39 +535,73 @@ export function ReportsDashboard({ data }) {
     }
   }
 
+  const columns =
+    report?.type === "subjects"
+      ? [
+          { key: "classroom", label: "Classroom" },
+          { key: "subject", label: "Subject" },
+          { key: "sessions", label: "Days taken" },
+          { key: "present", label: "Present" },
+          { key: "absent", label: "Absent" },
+          { key: "rate", label: "Attendance %" },
+        ]
+      : [
+          { key: "name", label: "Student" },
+          { key: "classrooms", label: "Classroom" },
+          { key: "total", label: "Classes" },
+          { key: "present", label: "Present" },
+          { key: "absent", label: "Absent" },
+          { key: "rate", label: "Attendance %" },
+        ];
+
+  function exportCSV() {
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadCSV(`attendx-${report.type}-report-${stamp}.csv`, columns, report.rows);
+  }
+
   return (
     <>
-      <PageHeader title="Report Generator" subtitle="Build attendance and roster reports for any classroom." />
-      <div className="stat-grid">
-        <StatCard icon="chart" label="Report templates" value={4} />
-        <StatCard icon="clipboard" label="Attendance records" value={(attendance.data || []).length} tone="tone-slate" />
-        <StatCard icon="classroom" label="Classrooms" value={rooms.length} tone="tone-slate" />
-        <StatCard icon="clock" label="Generated" value={report ? "1" : "0"} tone="tone-amber" />
-      </div>
-      <div className="dashboard-columns">
+      <PageHeader
+        title="Report Generator"
+        subtitle="Build student-wise or subject-wise attendance reports for any period, then download them as CSV."
+      />
+      <div className="dashboard-columns report-columns">
         <Section title="Report configuration">
           <form className="form-box compact-form" onSubmit={generate}>
             <div className="field">
               <label htmlFor="report-type">Report type</label>
               <select id="report-type" value={type} onChange={event => setType(event.target.value)}>
-                <option value="attendance">Attendance summary</option>
-                <option value="students">Student roster</option>
-                <option value="teachers">Teacher roster</option>
-                <option value="subjects">Subject allocation</option>
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="report-classroom">Classroom</label>
-              <select
-                id="report-classroom"
-                value={classroomId}
-                onChange={event => setClassroomId(event.target.value)}
-              >
-                <option value="">All classrooms</option>
-                {rooms.map(room => (
-                  <option key={room.id} value={room.id}>{room.name}</option>
+                {Object.entries(REPORT_TYPES).map(([id, item]) => (
+                  <option key={id} value={id}>
+                    {item.label}
+                  </option>
                 ))}
               </select>
+              <span className="form-hint">{REPORT_TYPES[type].hint}</span>
+            </div>
+            <div className="field-row">
+              <div className="field">
+                <label htmlFor="report-classroom">Classroom</label>
+                <select id="report-classroom" value={classroomId} onChange={event => setClassroomId(event.target.value)}>
+                  <option value="">All classrooms</option>
+                  {rooms.map(room => (
+                    <option key={room.id} value={room.id}>
+                      {room.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="report-subject">Subject</label>
+                <select id="report-subject" value={subjectId} onChange={event => setSubjectId(event.target.value)}>
+                  <option value="">All subjects</option>
+                  {subjects.map(subject => (
+                    <option key={subject.id} value={subject.id}>
+                      {subject.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
             <div className="field-row">
               <div className="field">
@@ -1201,11 +613,20 @@ export function ReportsDashboard({ data }) {
                 <input id="report-to" type="date" value={to} min={from || undefined} onChange={event => setTo(event.target.value)} />
               </div>
             </div>
-            {reportError && (
-              <p className="panel-sub" style={{ color: "#b42318", marginTop: 0 }}>
-                {reportError}
-              </p>
+            {type === "low" && (
+              <div className="field">
+                <label htmlFor="report-threshold">Below (%)</label>
+                <input
+                  id="report-threshold"
+                  type="number"
+                  min="1"
+                  max="100"
+                  value={threshold}
+                  onChange={event => setThreshold(Math.min(100, Math.max(1, Number(event.target.value) || 75)))}
+                />
+              </div>
             )}
+            {reportError && <p className="form-alert">{reportError}</p>}
             <div className="form-actions">
               <button type="submit" disabled={generating}>
                 {generating ? "Generating..." : "Generate report"}
@@ -1213,49 +634,63 @@ export function ReportsDashboard({ data }) {
             </div>
           </form>
         </Section>
-        <Section title="Report preview">
+        <Section
+          title="Report preview"
+          action={
+            report?.rows.length ? (
+              <button type="button" className="btn-secondary btn-sm" onClick={exportCSV}>
+                <Icon name="download" size={15} /> Download CSV
+              </button>
+            ) : null
+          }
+        >
           {report ? (
             <div className="report-preview">
               <div className="report-title">
                 <Icon name="fileText" size={22} />
                 <div>
-                  <h4>{report.type === "attendance" ? "Attendance summary" : report.type === "students" ? "Student roster" : report.type === "teachers" ? "Teacher roster" : "Subject allocation"}</h4>
-                  <p>{report.classroom} · {report.from ? formatDate(report.from) : "Start"} to {report.to ? formatDate(report.to) : "Today"}</p>
+                  <h4>
+                    {REPORT_TYPES[report.type].label}
+                    {report.type === "low" ? ` (below ${report.threshold}%)` : ""}
+                  </h4>
+                  <p>
+                    {report.classroom} · {report.subject} · {report.from ? formatDate(report.from) : "All time"} to{" "}
+                    {report.to ? formatDate(report.to) : "today"}
+                  </p>
                 </div>
               </div>
               <div className="report-metrics">
-                {report.type === "attendance" ? (
-                  <>
-                    <div><span>Records</span><strong>{report.records}</strong></div>
-                    <div><span>Present</span><strong>{report.present}</strong></div>
-                    <div><span>Absent</span><strong>{report.absent}</strong></div>
-                    <div><span>Rate</span><strong>{report.rate}%</strong></div>
-                  </>
-                ) : report.type === "students" ? (
-                  <>
-                    <div><span>Students</span><strong>{report.students}</strong></div>
-                    <div><span>Classroom</span><strong>{report.classroom}</strong></div>
-                  </>
-                ) : report.type === "teachers" ? (
-                  <>
-                    <div><span>Teachers</span><strong>{report.teachers}</strong></div>
-                    <div><span>Classroom</span><strong>{report.classroom}</strong></div>
-                  </>
-                ) : (
-                  <>
-                    <div><span>Subjects</span><strong>{report.subjects}</strong></div>
-                    <div><span>Classroom</span><strong>{report.classroom}</strong></div>
-                  </>
-                )}
+                <div>
+                  <span>Records</span>
+                  <strong>{report.records}</strong>
+                </div>
+                <div>
+                  <span>Students</span>
+                  <strong>{report.students}</strong>
+                </div>
+                <div>
+                  <span>Overall rate</span>
+                  <strong>{report.rate}%</strong>
+                </div>
+                <div>
+                  <span>Rows</span>
+                  <strong>{report.rows.length}</strong>
+                </div>
               </div>
+              <Directory
+                rows={report.rows}
+                columns={columns.map(column =>
+                  column.key === "rate"
+                    ? { ...column, render: row => <Chip tone={rateTone(row.rate)}>{row.rate}%</Chip> }
+                    : column
+                )}
+                emptyTitle={report.type === "low" ? "Nobody is below the threshold" : "No attendance in this range"}
+                emptyText={report.type === "low" ? "Every student is at or above it." : "Try a wider date range or fewer filters."}
+              />
               <p className="report-stamp">Generated {report.generatedAt}</p>
             </div>
           ) : (
-            <EmptyState
-              icon="chart"
-              title="No report generated"
-              text="Choose a report type and date range, then generate a preview."
-            />
+            <EmptyState icon="chart" title="No report generated" text="Choose a report type and filters, then generate a preview." />
           )}
         </Section>
       </div>
@@ -1265,44 +700,21 @@ export function ReportsDashboard({ data }) {
 
 const DASHBOARDS = {
   dashboard: DashboardOverview,
-  teachers: TeachersDashboard,
-  students: StudentsDashboard,
-  parents: ParentsDashboard,
-  staff: StaffDashboard,
-  "class-attendance": ClassAttendanceDashboard,
+  teachers: props => <PeopleDashboard kind="teacher" {...props} />,
+  students: props => <PeopleDashboard kind="student" {...props} />,
+  "class-attendance": RegisterDashboard,
   "attendance-history": AttendanceHistoryDashboard,
   "attendance-reports": AttendanceReportsDashboard,
-  "teacher-assignment": TeacherAssignmentDashboard,
-  departments: DepartmentsDashboard,
+  "teacher-assignment": AssignmentDashboard,
   subjects: SubjectsDashboard,
-  "academic-sessions": SessionsDashboard,
-  timetables: TimetablesDashboard,
-  exams: ExamsDashboard,
   notices: NoticesDashboard,
   reports: ReportsDashboard,
   profile: ProfileDashboard,
   settings: SettingsDashboard,
 };
 
-export default function ModuleDashboard({
-  id,
-  data,
-  loading,
-  onNavigate,
-  onSubjectsChanged,
-  user,
-  onLogout,
-}) {
+export default function ModuleDashboard({ id, ...props }) {
   const Dashboard = DASHBOARDS[id];
   if (!Dashboard) return null;
-  return (
-    <Dashboard
-      data={data}
-      loading={loading}
-      user={user}
-      onLogout={onLogout}
-      onNavigate={onNavigate}
-      onSubjectsChanged={onSubjectsChanged}
-    />
-  );
+  return <Dashboard {...props} />;
 }

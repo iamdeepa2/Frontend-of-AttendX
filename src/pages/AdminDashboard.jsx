@@ -118,11 +118,13 @@ export default function AdminDashboard({ user, onLogout }) {
 
   async function del(classroom) {
     const warn = `Delete ${classroom.name}? Its student, teacher and subject assignments are removed, but the students, teachers, subjects and attendance records are kept.`;
-    if (!confirm(warn)) return;
+    if (!window.confirm(warn)) return;
     try {
       await api.deleteClassroom(classroom.id);
       toast.success("Classroom deleted.");
-      await cls.reload();
+      cls.reload();
+      students.reload();
+      teachers.reload();
       if (viewId === classroom.id) setViewId(null);
       setError("");
     } catch (err) {
@@ -137,7 +139,12 @@ export default function AdminDashboard({ user, onLogout }) {
         user={user}
         onLogout={onLogout}
         onBack={() => setViewId(null)}
-        onChanged={cls.reload}
+        onChanged={() => {
+          cls.reload();
+          students.reload();
+          teachers.reload();
+          subjects.reload();
+        }}
       />
     );
   }
@@ -233,6 +240,7 @@ export default function AdminDashboard({ user, onLogout }) {
                           <th>Students</th>
                           <th>Teachers</th>
                           <th>Subjects</th>
+                          <th>Teacher assignments</th>
                           <th className="actions">Actions</th>
                         </tr>
                       </thead>
@@ -247,6 +255,16 @@ export default function AdminDashboard({ user, onLogout }) {
                             <td>{row.student_count ?? 0}</td>
                             <td>{row.teacher_count ?? 0}</td>
                             <td>{row.subject_count ?? 0}</td>
+                            <td>
+                              <button
+                                type="button"
+                                className="link-btn"
+                                onClick={() => setActiveNav("teacher-assignment")}
+                                title="Open Teacher Assignment"
+                              >
+                                {row.assignment_count ?? 0}
+                              </button>
+                            </td>
                             <td className="actions">
                               <button type="button" className="btn-secondary btn-sm" onClick={() => openEdit(row)}>
                                 Edit
@@ -296,10 +314,16 @@ export default function AdminDashboard({ user, onLogout }) {
             teachers: teachers.loading,
             subjects: subjects.loading,
           }}
+          reload={{
+            classrooms: cls.reload,
+            students: students.reload,
+            teachers: teachers.reload,
+            subjects: subjects.reload,
+          }}
           user={user}
           onLogout={onLogout}
           onNavigate={setActiveNav}
-          onSubjectsChanged={subjects.reload}
+          onOpenClassroom={setViewId}
         />
       )}
     </DashboardLayout>

@@ -3,45 +3,49 @@ import { api } from "../../api/client";
 import Icon from "../../components/Icon";
 import { PageHeader, StatCard, EmptyState, LoadingState } from "../../components/ui";
 import { formatDate } from "./adminUtils";
+import { dailyTrend, ratesBy } from "../../lib/helpers";
+import { AttendanceDonut, RateBars, TrendChart } from "../../components/Charts";
 
-function AttendanceDonut({ present, absent }) {
-  const total = present + absent;
-  const rate = total ? Math.round((present / total) * 100) : 0;
-  const radius = 54;
-  const circumference = 2 * Math.PI * radius;
-  const presentLength = total ? (present / total) * circumference : 0;
-
+function SetupChecklist({ steps, onNavigate }) {
+  const done = steps.filter(step => step.done).length;
+  const next = steps.find(step => !step.done);
   return (
-    <div className="donut-wrap">
-      <div className="donut-chart">
-        <svg viewBox="0 0 128 128" role="img" aria-label={`${rate}% attendance`}>
-          <circle className="donut-track" cx="64" cy="64" r={radius} />
-          <circle
-            className="donut-value"
-            cx="64"
-            cy="64"
-            r={radius}
-            strokeDasharray={`${presentLength} ${circumference - presentLength}`}
-          />
-        </svg>
-        <div className="donut-center">
-          <strong>{rate}%</strong>
-          <span>Present</span>
+    <section className="panel setup-panel">
+      <div className="panel-head">
+        <div>
+          <h3>Get AttendX ready</h3>
+          <p className="panel-sub">
+            {done} of {steps.length} steps done
+            {next ? ` · next: ${next.title.toLowerCase()}` : ""}
+          </p>
+        </div>
+        <div className="setup-meter" aria-hidden="true">
+          <span style={{ width: `${(done / steps.length) * 100}%` }} />
         </div>
       </div>
-      <ul className="donut-legend">
-        <li>
-          <span className="legend-dot present" />
-          <span>Present</span>
-          <strong>{present}</strong>
-        </li>
-        <li>
-          <span className="legend-dot absent" />
-          <span>Absent</span>
-          <strong>{absent}</strong>
-        </li>
-      </ul>
-    </div>
+      <ol className="setup-steps">
+        {steps.map((step, index) => (
+          <li key={step.id} className={`setup-step ${step.done ? "done" : ""} ${step === next ? "next" : ""}`}>
+            <span className="setup-num" aria-hidden="true">
+              {step.done ? <Icon name="checkCircle" size={18} /> : index + 1}
+            </span>
+            <span className="setup-copy">
+              <strong>{step.title}</strong>
+              <span>{step.text}</span>
+            </span>
+            {step.go && (
+              <button
+                type="button"
+                className={step === next ? "btn-sm" : "btn-secondary btn-sm"}
+                onClick={() => onNavigate?.(step.go)}
+              >
+                {step.done ? "Review" : step.action}
+              </button>
+            )}
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -57,6 +61,59 @@ export default function DashboardOverview({ data, loading = {}, onNavigate }) {
   const absent = records.length - present;
   const rate = records.length ? Math.round((present / records.length) * 100) : 0;
   const roomNames = Object.fromEntries(classrooms.map(room => [room.id, room.name]));
+  const assignmentCount = classrooms.reduce((sum, room) => sum + (room.assignment_count || 0), 0);
+  const steps = [
+    {
+      id: "classes",
+      title: "Create classrooms",
+      text: "One per batch or section, e.g. BCA 2nd Semester.",
+      done: classrooms.length > 0,
+      go: "classes",
+      action: "Add classroom",
+    },
+    {
+      id: "subjects",
+      title: "Add subjects to classrooms",
+      text: "Open a classroom and add the subjects it studies.",
+      done: classrooms.some(room => room.subject_count > 0),
+      go: "classes",
+      action: "Open classes",
+    },
+    {
+      id: "teachers",
+      title: "Add teachers",
+      text: "Create teacher logins and add them to their classrooms.",
+      done: classrooms.some(room => room.teacher_count > 0),
+      go: "teachers",
+      action: "Add teachers",
+    },
+    {
+      id: "students",
+      title: "Enrol students",
+      text: "Create student logins and add them to a classroom.",
+      done: classrooms.some(room => room.student_count > 0),
+      go: "students",
+      action: "Add students",
+    },
+    {
+      id: "assign",
+      title: "Assign teachers to subjects",
+      text: "A teacher can only mark attendance for subjects assigned to them.",
+      done: assignmentCount > 0,
+      go: "teacher-assignment",
+      action: "Assign",
+    },
+    {
+      id: "attendance",
+      title: "Teachers record attendance",
+      text: "Teachers sign in to the Teacher portal and mark each class.",
+      done: records.length > 0,
+      go: "class-attendance",
+      action: "View register",
+    },
+  ];
+  const setupLoading = loading.classrooms || (attendance.loading && !attendance.data);
+  const setupComplete = steps.every(step => step.done);
 
   const recent = [...records]
     .sort(
@@ -105,6 +162,8 @@ export default function DashboardOverview({ data, loading = {}, onNavigate }) {
         />
       </div>
 
+      {!setupLoading && !setupComplete && <SetupChecklist steps={steps} onNavigate={onNavigate} />}
+
       <section className="overview-banner">
         <div className="banner-icon">
           <Icon name="graduationCap" size={26} />
@@ -117,6 +176,48 @@ export default function DashboardOverview({ data, loading = {}, onNavigate }) {
           View classes <Icon name="arrowRight" size={16} />
         </button>
       </section>
+
+      <div className="charts-grid">
+        <section className="panel">
+          <div className="panel-head">
+            <div>
+              <h3>Attendance trend</h3>
+              <p className="panel-sub">Daily attendance rate across all classrooms</p>
+            </div>
+          </div>
+          <div className="panel-body">
+            {attendance.loading && !attendance.data ? (
+              <LoadingState label="Loading attendance..." />
+            ) : (
+              <TrendChart
+                points={dailyTrend(records)}
+                emptyText="The trend appears once teachers record attendance."
+              />
+            )}
+          </div>
+        </section>
+        <section className="panel">
+          <div className="panel-head">
+            <div>
+              <h3>Present vs absent</h3>
+              <p className="panel-sub">All attendance marks recorded so far</p>
+            </div>
+          </div>
+          <div className="panel-body">
+            {attendance.loading && !attendance.data ? (
+              <LoadingState label="Loading attendance..." />
+            ) : records.length ? (
+              <AttendanceDonut present={present} absent={absent} />
+            ) : (
+              <div className="donut-empty">
+                <Icon name="chart" size={26} />
+                <p>No attendance data</p>
+                <span>The donut chart will appear once attendance is recorded.</span>
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
 
       <div className="overview-grid">
         <section className="panel">
@@ -155,7 +256,9 @@ export default function DashboardOverview({ data, loading = {}, onNavigate }) {
                       </div>
                       <div className="activity-meta">
                         {record.subject_name}
-                        {roomNames[record.classroom_id] ? ` · ${roomNames[record.classroom_id]}` : ""}
+                        {record.classroom_name || roomNames[record.classroom_id]
+                          ? ` · ${record.classroom_name || roomNames[record.classroom_id]}`
+                          : ""}
                         {record.date ? ` · ${formatDate(record.date)}` : ""}
                       </div>
                     </div>
@@ -175,21 +278,21 @@ export default function DashboardOverview({ data, loading = {}, onNavigate }) {
         <section className="panel">
           <div className="panel-head">
             <div>
-              <h3>Attendance Overview</h3>
-              <p className="panel-sub">Across all recorded sessions</p>
+              <h3>Attendance by classroom</h3>
+              <p className="panel-sub">Share of marks that were present, all time</p>
             </div>
+            <button type="button" className="link-btn" onClick={() => onNavigate?.("attendance-reports")}>
+              Reports
+            </button>
           </div>
           <div className="panel-body">
             {attendance.loading && !attendance.data ? (
               <LoadingState label="Loading attendance..." />
-            ) : records.length ? (
-              <AttendanceDonut present={present} absent={absent} />
             ) : (
-              <div className="donut-empty">
-                <Icon name="chart" size={26} />
-                <p>No attendance data</p>
-                <span>The donut chart will appear once attendance is recorded.</span>
-              </div>
+              <RateBars
+                rows={ratesBy(records, "classroom_id", "classroom_name")}
+                emptyText="Classroom rates appear once teachers record attendance."
+              />
             )}
           </div>
         </section>
@@ -209,8 +312,8 @@ export default function DashboardOverview({ data, loading = {}, onNavigate }) {
               <Icon name="clipboard" size={20} />
             </span>
             <span className="qa-text">
-              <strong>Mark Attendance</strong>
-              <span>Open the class attendance register</span>
+              <strong>Today's Register</strong>
+              <span>See which classes have taken attendance today</span>
             </span>
             <Icon name="chevronRight" size={18} className="qa-arrow" />
           </button>
@@ -224,7 +327,7 @@ export default function DashboardOverview({ data, loading = {}, onNavigate }) {
             </span>
             <span className="qa-text">
               <strong>Generate Report</strong>
-              <span>Create attendance and roster reports</span>
+              <span>Student-wise attendance with CSV export</span>
             </span>
             <Icon name="chevronRight" size={18} className="qa-arrow" />
           </button>

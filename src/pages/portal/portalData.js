@@ -1,16 +1,6 @@
-export const todayISO = () => new Date().toISOString().slice(0, 10);
+import { percentOf } from "../../lib/helpers";
 
-export function formatDate(value) {
-  if (!value) return "—";
-  const date = new Date(`${value}T00:00:00`);
-  return Number.isNaN(date.getTime())
-    ? value
-    : date.toLocaleDateString(undefined, {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      });
-}
+export { todayISO, formatDate } from "../../lib/helpers";
 
 export function attendanceSummary(records = []) {
   const total = records.length;
@@ -19,7 +9,7 @@ export function attendanceSummary(records = []) {
     total,
     present,
     absent: total - present,
-    percent: total ? Math.round((present / total) * 100) : 0,
+    percent: percentOf(present, total),
   };
 }
 
@@ -38,9 +28,12 @@ export function subjectPerformance(records = []) {
     bySubject.set(key, entry);
   });
   return [...bySubject.values()]
-    .map(entry => ({
-      ...entry,
-      percent: entry.total ? Math.round((entry.present / entry.total) * 100) : 0,
-    }))
+    .map(entry => ({ ...entry, percent: percentOf(entry.present, entry.total) }))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function newestFirst(records = []) {
+  return [...records].sort(
+    (a, b) => (b.date || "").localeCompare(a.date || "") || b.id - a.id
+  );
 }

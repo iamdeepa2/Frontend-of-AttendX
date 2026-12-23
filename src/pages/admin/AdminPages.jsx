@@ -3,7 +3,10 @@ import useAsync from "../../hooks/useAsync";
 import { api } from "../../api/client";
 import Icon from "../../components/Icon";
 import { PageHeader, StatCard, LoadingState } from "../../components/ui";
-import { initialsOf } from "../../lib/helpers";
+import { initialsOf, downloadCSV, rateTone } from "../../lib/helpers";
+import ChangePassword from "../../components/ChangePassword";
+import { RateBars, TrendChart } from "../../components/Charts";
+import { dailyTrend, ratesBy } from "../../lib/helpers";
 import { formatDate } from "./adminUtils";
 import { Section, PersonCell, Chip, Directory } from "./adminShared";
 
@@ -71,7 +74,33 @@ export function AttendanceHistoryDashboard({ data }) {
           tone="tone-purple"
         />
       </div>
-      <Section title="Attendance records">
+      <Section
+        title="Attendance records"
+        action={
+          records.length ? (
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              onClick={() =>
+                downloadCSV(
+                  "attendx-attendance-history.csv",
+                  [
+                    { key: "date", label: "Date" },
+                    { key: "student_name", label: "Student" },
+                    { key: "classroom_name", label: "Classroom" },
+                    { key: "subject_name", label: "Subject" },
+                    { key: "teacher_name", label: "Marked by" },
+                    { key: "status", label: "Status" },
+                  ],
+                  records.map(row => ({ ...row, status: row.present ? "Present" : "Absent" }))
+                )
+              }
+            >
+              <Icon name="download" size={15} /> Export CSV
+            </button>
+          ) : null
+        }
+      >
         <div className="field-row" style={{ marginBottom: 16 }}>
           <div className="field">
             <label htmlFor="history-date">Date</label>
@@ -156,7 +185,6 @@ export function AttendanceHistoryDashboard({ data }) {
                 label: "Student",
                 render: row => <PersonCell name={row.student_name} />,
               },
-              { key: "roll_no", label: "Roll no", render: row => row.roll_no || "—" },
               { key: "subject_name", label: "Subject" },
               {
                 key: "classroom_name",
@@ -384,7 +412,46 @@ export function AttendanceReportsDashboard({ data, onNavigate }) {
           </div>
         )}
       </Section>
-      <Section title="Classroom attendance summary">
+      {!loading && !rangeInvalid && (
+        <div className="charts-grid">
+          <Section title="Daily attendance rate">
+            <TrendChart points={dailyTrend(records, 31)} emptyText="No attendance matches these filters." />
+          </Section>
+          <Section title="By subject">
+            <RateBars
+              rows={ratesBy(records, "subject_id", "subject_name")}
+              emptyText="No attendance matches these filters."
+            />
+          </Section>
+        </div>
+      )}
+      <Section
+        title="Classroom attendance summary"
+        action={
+          rows.length ? (
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              onClick={() =>
+                downloadCSV(
+                  "attendx-classroom-summary.csv",
+                  [
+                    { key: "classroom", label: "Classroom" },
+                    { key: "students", label: "Students" },
+                    { key: "total", label: "Records" },
+                    { key: "present", label: "Present" },
+                    { key: "absent", label: "Absent" },
+                    { key: "rate", label: "Attendance %" },
+                  ],
+                  rows
+                )
+              }
+            >
+              <Icon name="download" size={15} /> Export CSV
+            </button>
+          ) : null
+        }
+      >
         {loading ? (
           <LoadingState label="Building attendance summary..." />
         ) : (
@@ -400,13 +467,7 @@ export function AttendanceReportsDashboard({ data, onNavigate }) {
                 key: "rate",
                 label: "Attendance",
                 render: row => (
-                  <Chip
-                    tone={
-                      row.rate >= 75 ? "tone-green" : row.rate >= 50 ? "tone-amber" : "tone-red"
-                    }
-                  >
-                    {row.rate}%
-                  </Chip>
+                  <Chip tone={rateTone(row.rate)}>{row.rate}%</Chip>
                 ),
               },
             ]}
@@ -440,6 +501,10 @@ export function ProfileDashboard({ user, onNavigate, onLogout }) {
               <dd>{user?.name}</dd>
             </div>
             <div>
+              <dt>Email</dt>
+              <dd>{user?.email || "—"}</dd>
+            </div>
+            <div>
               <dt>Role</dt>
               <dd>Administrator</dd>
             </div>
@@ -458,6 +523,8 @@ export function ProfileDashboard({ user, onNavigate, onLogout }) {
           </div>
         </Section>
       </div>
+      <div style={{ height: 16 }} />
+      <ChangePassword />
     </>
   );
 }
@@ -479,13 +546,13 @@ const WORKSPACE_LINKS = [
     id: "teacher-assignment",
     icon: "userCheck",
     title: "Teacher assignment",
-    text: "Publish coursework and track student submissions.",
+    text: "Decide which teacher teaches each subject in every classroom.",
   },
   {
     id: "reports",
     icon: "chart",
     title: "Report generator",
-    text: "Build attendance and roster reports for any classroom.",
+    text: "Student-wise and subject-wise attendance reports with CSV export.",
   },
 ];
 
@@ -524,8 +591,8 @@ export function SettingsDashboard({ user, onNavigate, onLogout }) {
             </div>
           </div>
           <p className="info-hint">
-            You are signed in as an administrator. Account credentials are managed by the
-            AttendX backend.
+            You are signed in as an administrator. Change your password from your profile.
+            Signing out ends this session on the server too.
           </p>
           <div className="form-actions">
             <button type="button" className="btn-secondary" onClick={() => onNavigate?.("profile")}>
