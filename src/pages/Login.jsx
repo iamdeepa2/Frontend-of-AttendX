@@ -27,7 +27,7 @@ export default function Login({ onLogin }) {
         toast.error(r?.message || "Login failed. Please try again.");
         return;
       }
-      toast.success(`Signed in as ${role}.`);
+      toast.success(r.message || `Signed in as ${role}.`);
       onLogin(r);
     } catch (err) {
       toast.error(err.message || "Login failed. Please try again.");
@@ -103,6 +103,12 @@ export default function Login({ onLogin }) {
               {loading ? "Signing in..." : `Sign in as ${ROLES.find(r => r.id === role)?.label}`}
             </button>
           </form>
+
+          <p className="login-help">
+            {role === "admin"
+              ? "Admin accounts are created on the server."
+              : `Your ${role} login is created by your college admin. Forgot your password? Ask the admin to reset it.`}
+          </p>
         </div>
 
         <p className="login-footnote">AttendX &middot; Attendance Management System</p>

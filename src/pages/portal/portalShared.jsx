@@ -42,7 +42,6 @@ export function AttendanceTable({ records = [], showStudent = false }) {
           <tr>
             <th>Date</th>
             {showStudent && <th>Student</th>}
-            <th>Roll no</th>
             <th>Subject</th>
             <th>Teacher</th>
             <th>Status</th>
@@ -53,7 +52,6 @@ export function AttendanceTable({ records = [], showStudent = false }) {
             <tr key={record.id}>
               <td>{formatDate(record.date)}</td>
               {showStudent && <td>{record.student_name || "—"}</td>}
-              <td>{record.roll_no || "—"}</td>
               <td>{record.subject_name || "—"}</td>
               <td>{record.teacher_name || "—"}</td>
               <td>

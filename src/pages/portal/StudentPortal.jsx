@@ -9,6 +9,10 @@ import {
   LoadingState,
 } from "../../components/ui";
 import { Section, Chip } from "../admin/adminShared";
+import ChangePassword from "../../components/ChangePassword";
+import Icon from "../../components/Icon";
+import { AttendanceDonut, RateBars, TrendChart } from "../../components/Charts";
+import { dailyTrend } from "../../lib/helpers";
 import {
   AttendanceTable,
   NoticesPanel,
@@ -19,7 +23,10 @@ import {
   formatDate,
   attendanceSummary,
   subjectPerformance,
+  newestFirst,
 } from "./portalData";
+
+const REQUIRED_PERCENT = 75;
 
 const NAV = [
   { id: "dashboard", label: "Dashboard", icon: "dashboard" },
@@ -27,12 +34,6 @@ const NAV = [
   { id: "notices", label: "Notices", icon: "megaphone" },
   { id: "profile", label: "Profile", icon: "userCircle" },
 ];
-
-function newestFirst(records) {
-  return [...records].sort(
-    (a, b) => (b.date || "").localeCompare(a.date || "") || b.id - a.id
-  );
-}
 
 export default function StudentPortal({ user, onLogout }) {
   const [activeNav, setActiveNav] = useState("dashboard");
@@ -70,6 +71,7 @@ export default function StudentPortal({ user, onLogout }) {
 
   function renderDashboard() {
     const recent = newestFirst(records).slice(0, 5);
+    const lowSubjects = performance.filter(subject => subject.percent < REQUIRED_PERCENT);
 
     return (
       <>
@@ -105,6 +107,24 @@ export default function StudentPortal({ user, onLogout }) {
           />
         </div>
 
+        {summary.total > 0 && (summary.percent < REQUIRED_PERCENT || lowSubjects.length > 0) && (
+          <div className="attention-banner" role="status">
+            <Icon name="alert" size={18} />
+            <div>
+              <strong>
+                {summary.percent < REQUIRED_PERCENT
+                  ? `Your overall attendance is ${summary.percent}%, below the ${REQUIRED_PERCENT}% requirement.`
+                  : `Some subjects are below ${REQUIRED_PERCENT}%.`}
+              </strong>
+              {lowSubjects.length > 0 && (
+                <span>
+                  Needs attention: {lowSubjects.map(subject => `${subject.name} (${subject.percent}%)`).join(", ")}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
         {dashboard.loading && !dashboard.data ? (
           <LoadingState label="Loading your dashboard..." />
         ) : dashboard.error ? (
@@ -114,27 +134,28 @@ export default function StudentPortal({ user, onLogout }) {
             text={dashboard.error}
           />
         ) : (
+          <>
+          <div className="charts-grid">
+            <Section title="My attendance trend">
+              <TrendChart
+                points={dailyTrend(records)}
+                emptyText="Your daily attendance appears after your first recorded class."
+              />
+            </Section>
+            <Section title="Present vs absent">
+              {summary.total ? (
+                <AttendanceDonut present={summary.present} absent={summary.absent} />
+              ) : (
+                <p className="chart-empty">No classes recorded yet.</p>
+              )}
+            </Section>
+          </div>
           <div className="dashboard-columns">
             <Section title="Subject-wise attendance">
-              {performance.length ? (
-                performance.map(subject => (
-                  <div className="portal-subject" key={subject.id}>
-                    <div className="portal-subject-head">
-                      <strong>{subject.name}</strong>
-                      <span>
-                        {subject.present}/{subject.total} · {subject.percent}%
-                      </span>
-                    </div>
-                    <Progress percent={subject.percent} />
-                  </div>
-                ))
-              ) : (
-                <EmptyState
-                  icon="chart"
-                  title="No attendance yet"
-                  text="Your subject-wise percentage will appear after your first class."
-                />
-              )}
+              <RateBars
+                rows={performance.map(subject => ({ ...subject, rate: subject.percent }))}
+                emptyText="Your subject-wise percentage will appear after your first class."
+              />
             </Section>
             <div>
               <Section title="Recent attendance">
@@ -158,6 +179,7 @@ export default function StudentPortal({ user, onLogout }) {
               </Section>
             </div>
           </div>
+          </>
         )}
       </>
     );
@@ -248,6 +270,8 @@ export default function StudentPortal({ user, onLogout }) {
         <PageHeader title="Profile" subtitle="Your student account and classroom details." />
         <ProfileCard user={user} />
         <div style={{ height: 16 }} />
+        <ChangePassword />
+        <div style={{ height: 16 }} />
         <div className="dashboard-columns">
           <Section title="Classroom">
             {classrooms.length ? (
@@ -264,7 +288,7 @@ export default function StudentPortal({ user, onLogout }) {
               </p>
             )}
             <p className="panel-sub" style={{ marginTop: 12 }}>
-              Joined: {formatDate(newestFirst(records).at(-1)?.date)}
+              First recorded class: {formatDate(newestFirst(records).at(-1)?.date)}
             </p>
           </Section>
           <Section title="My teachers">

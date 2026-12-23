@@ -2,6 +2,9 @@ const BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
 const TOKEN_KEY = "attendx_token";
 
+/** Fired on window when the server rejects the stored token (expired or revoked). */
+export const SESSION_EXPIRED_EVENT = "attendx:session-expired";
+
 export function getToken() {
   try {
     return localStorage.getItem(TOKEN_KEY) || "";
@@ -36,6 +39,9 @@ async function req(path, { method = "GET", body } = {}) {
     throw new Error("Could not reach the server. Check your connection.");
   }
   const data = await res.json().catch(() => null);
+  if (res.status === 401 && token && path !== "/login/") {
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  }
   if (!res.ok) {
     const err = new Error(data?.message || `Request failed (${res.status})`);
     err.status = res.status;
@@ -87,6 +93,12 @@ const teaching = {
 export const api = {
   login: (body) => req("/login/", { method: "POST", body }),
   me: () => req("/me/"),
+  logout: () => req("/logout/", { method: "POST", body: {} }),
+  changePassword: (currentPassword, newPassword) =>
+    req("/me/password/", {
+      method: "POST",
+      body: { current_password: currentPassword, new_password: newPassword },
+    }),
 
   getAttendance: (params = {}) => {
     const query = new URLSearchParams(
@@ -94,7 +106,8 @@ export const api = {
     ).toString();
     return req(`/attendance/${query ? `?${query}` : ""}`);
   },
-  markAttendance: (body) => req("/attendance/", { method: "POST", body }),
+  /** Save a whole sheet: { classroom_id, subject_id, date, records: [{ student_id, present }] }. */
+  saveAttendance: (body) => req("/attendance/", { method: "POST", body }),
 
   getStudentDashboard: (id) => req(`/students/${id}/dashboard/`),
 
@@ -141,6 +154,7 @@ export const api = {
   addSubjectToClassroom: (id, subjectId) => classroomSubjects.add(id, subjectId),
   removeSubjectFromClassroom: (id, subjectId) => classroomSubjects.remove(id, subjectId),
 
+  getAssignments: () => req("/assignments/"),
   getTeacherSubjects: teaching.list,
   assignSubjectToTeacher: teaching.add,
   removeSubjectFromTeacher: teaching.remove,

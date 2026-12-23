@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
 import Login from "./pages/Login";
 import AdminDashboard from "./pages/AdminDashboard";
 import TeacherPortal from "./pages/portal/TeacherPortal";
 import StudentPortal from "./pages/portal/StudentPortal";
-import { api, getToken, setToken } from "./api/client";
+import { api, getToken, setToken, SESSION_EXPIRED_EVENT } from "./api/client";
 
 const STORAGE_KEY = "attendx_user";
 
@@ -49,6 +50,16 @@ function App() {
   }, []);
 
   useEffect(() => {
+    function expire() {
+      if (getToken()) toast.error("Your session has expired. Please sign in again.");
+      setToken(null);
+      setUser(null);
+    }
+    window.addEventListener(SESSION_EXPIRED_EVENT, expire);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, expire);
+  }, []);
+
+  useEffect(() => {
     try {
       if (user) localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
       else localStorage.removeItem(STORAGE_KEY);
@@ -70,6 +81,8 @@ function App() {
   }
 
   function handleLogout() {
+    // Revoke the token on the server; sign out locally either way.
+    api.logout().catch(() => {});
     setToken(null);
     setUser(null);
   }

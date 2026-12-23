@@ -1,6 +1,116 @@
 import { useEffect, useRef, useState } from "react";
 import Icon from "./Icon";
-import { initialsOf } from "../lib/helpers";
+import { initialsOf, formatDate } from "../lib/helpers";
+import { api } from "../api/client";
+
+const SEEN_KEY = "attendx_seen_notice";
+
+function readSeen() {
+  try {
+    return Number(localStorage.getItem(SEEN_KEY)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function NoticeBell({ onOpenNotices, onToggle, open, wrapRef }) {
+  const [notices, setNotices] = useState(null);
+  const [seen, setSeen] = useState(readSeen);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .getNotices()
+      .then(rows => active && setNotices((rows || []).filter(row => row.published !== false)))
+      .catch(() => active && setNotices([]));
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const latest = (notices || []).slice(0, 5);
+  const newest = latest[0]?.id || 0;
+  const unread = (notices || []).filter(row => row.id > seen).length;
+
+  function toggle() {
+    onToggle();
+    if (!open && newest) {
+      setSeen(newest);
+      try {
+        localStorage.setItem(SEEN_KEY, String(newest));
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }
+
+  return (
+    <div className="dropdown-wrap" ref={wrapRef}>
+      <button
+        type="button"
+        className="icon-btn"
+        aria-label={unread ? `Notices, ${unread} new` : "Notices"}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={toggle}
+      >
+        <Icon name="bell" size={19} />
+        {unread > 0 && <span className="icon-badge">{unread > 9 ? "9+" : unread}</span>}
+      </button>
+      {open && (
+        <div className="dropdown notif-dropdown" role="menu">
+          <div className="dropdown-head">Latest notices</div>
+          {latest.length ? (
+            <>
+              {latest.map(notice => (
+                <button
+                  key={notice.id}
+                  type="button"
+                  role="menuitem"
+                  className="dropdown-item notif-item"
+                  onClick={() => {
+                    onToggle();
+                    onOpenNotices?.();
+                  }}
+                >
+                  <Icon name="megaphone" size={16} />
+                  <span className="notif-copy">
+                    <strong>{notice.title}</strong>
+                    <span>
+                      {notice.audience} · {formatDate(notice.date)}
+                    </span>
+                  </span>
+                </button>
+              ))}
+              {onOpenNotices && (
+                <>
+                  <div className="dropdown-sep" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="dropdown-item"
+                    onClick={() => {
+                      onToggle();
+                      onOpenNotices();
+                    }}
+                  >
+                    View all notices
+                  </button>
+                </>
+              )}
+            </>
+          ) : (
+            <div className="notif-empty">
+              <Icon name="bell" size={22} />
+              <p>{notices === null ? "Loading..." : "No notices yet"}</p>
+              <span>Announcements from the admin will appear here.</span>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function Brand() {
   return (
@@ -128,7 +238,17 @@ function Sidebar({ user, navItems, onNavigate, onLogout, open, onClose, collapse
   );
 }
 
-function TopHeader({ title, user, onMenu, onOpenProfile, onOpenSettings, onLogout, menuOpen, showSettings = true }) {
+function TopHeader({
+  title,
+  user,
+  onMenu,
+  onOpenProfile,
+  onOpenSettings,
+  onOpenNotices,
+  onLogout,
+  menuOpen,
+  showSettings = true,
+}) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const notifRef = useRef(null);
@@ -170,37 +290,21 @@ function TopHeader({ title, user, onMenu, onOpenProfile, onOpenSettings, onLogou
           <div className="header-title">{title}</div>
         </div>
         <div className="header-right">
-          <div className="dropdown-wrap" ref={notifRef}>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="Notifications"
-              aria-haspopup="menu"
-              aria-expanded={notifOpen}
-              onClick={() => {
-                setNotifOpen(value => !value);
-                setProfileOpen(false);
-              }}
-            >
-              <Icon name="bell" size={19} />
-            </button>
-            {notifOpen && (
-              <div className="dropdown notif-dropdown" role="menu">
-                <div className="dropdown-head">Notifications</div>
-                <div className="notif-empty">
-                  <Icon name="bell" size={22} />
-                  <p>No new notifications</p>
-                  <span>You are all caught up.</span>
-                </div>
-              </div>
-            )}
-          </div>
+          <NoticeBell
+            wrapRef={notifRef}
+            open={notifOpen}
+            onToggle={() => {
+              setNotifOpen(value => !value);
+              setProfileOpen(false);
+            }}
+            onOpenNotices={onOpenNotices}
+          />
 
           <div className="dropdown-wrap" ref={profileRef}>
             <button
               type="button"
               className="profile-btn"
-              aria-label="Admin account"
+              aria-label="Your account"
               aria-haspopup="menu"
               aria-expanded={profileOpen}
               onClick={() => {
@@ -330,6 +434,7 @@ export default function DashboardLayout({
           menuOpen={menuOpen}
           onOpenProfile={onNavigate ? () => onNavigate("profile") : undefined}
           onOpenSettings={showSettings && onNavigate ? () => onNavigate("settings") : undefined}
+          onOpenNotices={onNavigate ? () => onNavigate("notices") : undefined}
           showSettings={showSettings}
           onLogout={onLogout}
         />
