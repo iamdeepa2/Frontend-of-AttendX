@@ -55,8 +55,19 @@ function App() {
       setToken(null);
       setUser(null);
     }
+    // Re-check the session when the user returns to the tab, so a revoked or
+    // expired session is noticed even on pages that make no new requests.
+    function recheck() {
+      if (document.visibilityState === "visible" && getToken()) api.me().catch(() => {});
+    }
     window.addEventListener(SESSION_EXPIRED_EVENT, expire);
-    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, expire);
+    window.addEventListener("focus", recheck);
+    document.addEventListener("visibilitychange", recheck);
+    return () => {
+      window.removeEventListener(SESSION_EXPIRED_EVENT, expire);
+      window.removeEventListener("focus", recheck);
+      document.removeEventListener("visibilitychange", recheck);
+    };
   }, []);
 
   useEffect(() => {
@@ -89,7 +100,8 @@ function App() {
 
   if (checking) {
     return (
-      <div className="login-page">
+      <div className="session-check">
+        <img className="brand-mark" src="/attendx-logo.png" alt="AttendX" />
         <div className="loading">Checking your session...</div>
       </div>
     );

@@ -116,10 +116,6 @@ function Brand() {
   return (
     <div className="sidebar-brand">
       <img className="brand-mark" src="/attendx-logo.png" alt="AttendX" />
-      <div className="brand-text">
-        <div className="brand-name">AttendX</div>
-        <div className="brand-sub">Attendance System</div>
-      </div>
     </div>
   );
 }
