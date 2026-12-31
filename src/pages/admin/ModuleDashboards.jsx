@@ -17,6 +17,19 @@ import {
   ProfileDashboard,
   SettingsDashboard,
 } from "./AdminPages";
+import HomeworkPanel from "../portal/HomeworkPanel";
+
+export function HomeworkDashboard({ user }) {
+  return (
+    <>
+      <PageHeader
+        title="Homework Assignments"
+        subtitle="Review assignments published by teachers and grade student submissions."
+      />
+      <HomeworkPanel role="admin" user={user} />
+    </>
+  );
+}
 
 export function SubjectsDashboard({ data, reload }) {
   const subjects = data.subjects || [];
@@ -707,6 +720,7 @@ const DASHBOARDS = {
   "attendance-reports": AttendanceReportsDashboard,
   "teacher-assignment": AssignmentDashboard,
   subjects: SubjectsDashboard,
+  homework: HomeworkDashboard,
   notices: NoticesDashboard,
   reports: ReportsDashboard,
   profile: ProfileDashboard,

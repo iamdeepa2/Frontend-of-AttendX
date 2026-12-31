@@ -99,6 +99,11 @@ export const api = {
       method: "POST",
       body: { current_password: currentPassword, new_password: newPassword },
     }),
+  updateContact: (phone) =>
+    req("/me/contact/", {
+      method: "PUT",
+      body: { phone },
+    }),
 
   getAttendance: (params = {}) => {
     const query = new URLSearchParams(
@@ -119,6 +124,19 @@ export const api = {
   createNotice: (body) => req("/notices/", { method: "POST", body }),
   updateNotice: (id, body) => req(`/notices/${id}/`, { method: "PUT", body }),
   deleteNotice: (id) => req(`/notices/${id}/`, { method: "DELETE" }),
+
+  getHomeworkClassroom: (classroomId, teacherId) =>
+    teacherId
+      ? req(`/teachers/${teacherId}/classrooms/${classroomId}/`)
+      : req(`/classrooms/${classroomId}/`),
+  getHomework: () => req("/homework/"),
+  getHomeworkDetail: (id) => req(`/homework/${id}/`),
+  createHomework: (body) => req("/homework/", { method: "POST", body }),
+  updateHomework: (id, body) => req(`/homework/${id}/`, { method: "PUT", body }),
+  deleteHomework: (id) => req(`/homework/${id}/`, { method: "DELETE" }),
+  submitHomework: (id, body) =>
+    req(`/homework/${id}/submissions/`, { method: "POST", body }),
+  reviewHomework: (id, body) => req(`/homework/${id}/review/`, { method: "POST", body }),
 
   getStudents: students.list,
   createStudent: students.create,

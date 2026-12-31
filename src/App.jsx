@@ -58,7 +58,13 @@ function App() {
     // Re-check the session when the user returns to the tab, so a revoked or
     // expired session is noticed even on pages that make no new requests.
     function recheck() {
-      if (document.visibilityState === "visible" && getToken()) api.me().catch(() => {});
+      if (document.visibilityState !== "visible" || !getToken()) return;
+      api
+        .me()
+        .then(me => {
+          if (getToken()) setUser(current => (current ? { ...current, phone: me.phone } : current));
+        })
+        .catch(() => {});
     }
     window.addEventListener(SESSION_EXPIRED_EVENT, expire);
     window.addEventListener("focus", recheck);
@@ -98,6 +104,10 @@ function App() {
     setUser(null);
   }
 
+  function handleUserUpdate(patch) {
+    setUser(current => (current ? { ...current, ...patch } : current));
+  }
+
   if (checking) {
     return (
       <div className="session-check">
@@ -112,14 +122,14 @@ function App() {
   }
 
   if (user.user_type === "teacher") {
-    return <TeacherPortal user={user} onLogout={handleLogout} />;
+    return <TeacherPortal user={user} onLogout={handleLogout} onUserUpdate={handleUserUpdate} />;
   }
 
   if (user.user_type === "student") {
-    return <StudentPortal user={user} onLogout={handleLogout} />;
+    return <StudentPortal user={user} onLogout={handleLogout} onUserUpdate={handleUserUpdate} />;
   }
 
-  return <AdminDashboard user={user} onLogout={handleLogout} />;
+  return <AdminDashboard user={user} onLogout={handleLogout} onUserUpdate={handleUserUpdate} />;
 }
 
 export default App;

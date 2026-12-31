@@ -5,6 +5,7 @@ import Icon from "../../components/Icon";
 import { PageHeader, StatCard, LoadingState } from "../../components/ui";
 import { initialsOf, downloadCSV, rateTone } from "../../lib/helpers";
 import ChangePassword from "../../components/ChangePassword";
+import EditContact from "../../components/EditContact";
 import { RateBars, TrendChart } from "../../components/Charts";
 import { dailyTrend, ratesBy } from "../../lib/helpers";
 import { formatDate } from "./adminUtils";
@@ -483,7 +484,7 @@ export function AttendanceReportsDashboard({ data, onNavigate }) {
   );
 }
 
-export function ProfileDashboard({ user, onNavigate, onLogout }) {
+export function ProfileDashboard({ user, onNavigate, onLogout, onUserUpdate }) {
   return (
     <>
       <PageHeader title="Profile" subtitle="Your AttendX administrator account." />
@@ -505,6 +506,10 @@ export function ProfileDashboard({ user, onNavigate, onLogout }) {
               <dd>{user?.email || "—"}</dd>
             </div>
             <div>
+              <dt>Contact number</dt>
+              <dd>{user?.phone || "—"}</dd>
+            </div>
+            <div>
               <dt>Role</dt>
               <dd>Administrator</dd>
             </div>
@@ -523,6 +528,8 @@ export function ProfileDashboard({ user, onNavigate, onLogout }) {
           </div>
         </Section>
       </div>
+      <div style={{ height: 16 }} />
+      <EditContact user={user} onSaved={phone => onUserUpdate?.({ phone })} />
       <div style={{ height: 16 }} />
       <ChangePassword />
     </>

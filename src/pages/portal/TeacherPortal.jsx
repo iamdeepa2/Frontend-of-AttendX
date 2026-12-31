@@ -14,11 +14,13 @@ import {
 } from "../../components/ui";
 import { Section, Chip } from "../admin/adminShared";
 import ChangePassword from "../../components/ChangePassword";
+import EditContact from "../../components/EditContact";
 import {
   AttendanceTable,
   NoticesPanel,
   ProfileCard,
 } from "./portalShared";
+import HomeworkPanel from "./HomeworkPanel";
 import {
   formatDate,
   attendanceSummary,
@@ -32,11 +34,12 @@ const NAV = [
   { id: "classes", label: "My Classes", icon: "classroom" },
   { id: "mark", label: "Mark Attendance", icon: "clipboard" },
   { id: "history", label: "Attendance History", icon: "history" },
+  { id: "assignments", label: "Assignments", icon: "clipboard" },
   { id: "notices", label: "Notices", icon: "megaphone" },
   { id: "profile", label: "Profile", icon: "userCircle" },
 ];
 
-export default function TeacherPortal({ user, onLogout }) {
+export default function TeacherPortal({ user, onLogout, onUserUpdate }) {
   const [activeNav, setActiveNav] = useState("dashboard");
   const rooms = useAsync(() => api.getTeacherClassrooms(user.id), [user.id]);
   const attendance = useAsync(() => api.getAttendance(), []);
@@ -640,6 +643,17 @@ export default function TeacherPortal({ user, onLogout }) {
     if (activeNav === "classes") return renderClasses();
     if (activeNav === "mark") return renderMark();
     if (activeNav === "history") return renderHistory();
+    if (activeNav === "assignments") {
+      return (
+        <>
+          <PageHeader
+            title="Assignments"
+            subtitle="Create homework for your classes, review submissions, and give marks and feedback."
+          />
+          <HomeworkPanel role="teacher" user={user} />
+        </>
+      );
+    }
     if (activeNav === "notices") {
       return (
         <>
@@ -653,6 +667,8 @@ export default function TeacherPortal({ user, onLogout }) {
         <>
           <PageHeader title="Profile" subtitle="Your teacher account details." />
           <ProfileCard user={user} />
+          <div style={{ height: 16 }} />
+          <EditContact user={user} onSaved={phone => onUserUpdate?.({ phone })} />
           <div style={{ height: 16 }} />
           <ChangePassword />
           <div style={{ height: 16 }} />

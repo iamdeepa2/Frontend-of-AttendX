@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import useAsync from "../../hooks/useAsync";
 import { api } from "../../api/client";
 import DashboardLayout from "../../components/DashboardLayout";
@@ -10,6 +10,7 @@ import {
 } from "../../components/ui";
 import { Section, Chip } from "../admin/adminShared";
 import ChangePassword from "../../components/ChangePassword";
+import EditContact from "../../components/EditContact";
 import Icon from "../../components/Icon";
 import { AttendanceDonut, RateBars, TrendChart } from "../../components/Charts";
 import { dailyTrend } from "../../lib/helpers";
@@ -19,6 +20,7 @@ import {
   ProfileCard,
   Progress,
 } from "./portalShared";
+import HomeworkPanel from "./HomeworkPanel";
 import {
   formatDate,
   attendanceSummary,
@@ -31,11 +33,12 @@ const REQUIRED_PERCENT = 75;
 const NAV = [
   { id: "dashboard", label: "Dashboard", icon: "dashboard" },
   { id: "history", label: "My Attendance", icon: "history" },
+  { id: "assignments", label: "My Assignments", icon: "clipboard" },
   { id: "notices", label: "Notices", icon: "megaphone" },
   { id: "profile", label: "Profile", icon: "userCircle" },
 ];
 
-export default function StudentPortal({ user, onLogout }) {
+export default function StudentPortal({ user, onLogout, onUserUpdate }) {
   const [activeNav, setActiveNav] = useState("dashboard");
   const dashboard = useAsync(() => api.getStudentDashboard(user.id), [user.id]);
   const notices = useAsync(() => api.getNotices(), []);
@@ -205,7 +208,7 @@ export default function StudentPortal({ user, onLogout }) {
                 <div className="portal-subject-head">
                   <strong>{subject.name}</strong>
                   <span>
-                    {subject.present}/{subject.total} · {subject.percent}%
+                    {subject.present}/{subject.total} Â· {subject.percent}%
                   </span>
                 </div>
                 <Progress percent={subject.percent} />
@@ -270,6 +273,8 @@ export default function StudentPortal({ user, onLogout }) {
         <PageHeader title="Profile" subtitle="Your student account and classroom details." />
         <ProfileCard user={user} />
         <div style={{ height: 16 }} />
+        <EditContact user={user} onSaved={phone => onUserUpdate?.({ phone })} />
+        <div style={{ height: 16 }} />
         <ChangePassword />
         <div style={{ height: 16 }} />
         <div className="dashboard-columns">
@@ -291,19 +296,40 @@ export default function StudentPortal({ user, onLogout }) {
               First recorded class: {formatDate(newestFirst(records).at(-1)?.date)}
             </p>
           </Section>
-          <Section title="My teachers">
+          <Section title="My teachers & subjects">
             {teachers.length ? (
-              teachers.map(teacher => (
-                <div className="portal-student-row" key={teacher.id}>
-                  <div>
-                    <strong>{teacher.name}</strong>
-                    <div className="panel-sub" style={{ marginTop: 2 }}>
-                      {(teacher.subjects || []).map(subject => subject.name).join(", ") || "—"}
-                    </div>
-                  </div>
-                  <span className="panel-sub">{teacher.email}</span>
-                </div>
-              ))
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Teacher</th>
+                      <th>Subject</th>
+                      <th>Contact number</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {teachers.map(teacher => {
+                      const subjectsList = teacher.subjects && teacher.subjects.length
+                        ? teacher.subjects
+                        : [{ id: `none-${teacher.id}`, name: "—" }];
+                      return subjectsList.map((subject, index) => (
+                        <tr key={`${teacher.id}-${subject.id}`}>
+                          <td>
+                            <strong>{teacher.name}</strong>
+                            <div className="panel-sub" style={{ marginTop: 2 }}>{teacher.email || "—"}</div>
+                          </td>
+                          <td>{subject.name}</td>
+                          {index === 0 ? (
+                            <td rowSpan={subjectsList.length}>
+                              {teacher.phone || "Contact number not available"}
+                            </td>
+                          ) : null}
+                        </tr>
+                      ));
+                    })}
+                  </tbody>
+                </table>
+              </div>
             ) : (
               <p className="panel-sub" style={{ margin: 0 }}>
                 No teachers assigned yet.
@@ -317,6 +343,17 @@ export default function StudentPortal({ user, onLogout }) {
 
   function renderPage() {
     if (activeNav === "history") return renderHistory();
+    if (activeNav === "assignments") {
+      return (
+        <>
+          <PageHeader
+            title="My Assignments"
+            subtitle="View homework, submit your answers and files, and check your marks and feedback."
+          />
+          <HomeworkPanel role="student" user={user} />
+        </>
+      );
+    }
     if (activeNav === "notices") {
       return (
         <>

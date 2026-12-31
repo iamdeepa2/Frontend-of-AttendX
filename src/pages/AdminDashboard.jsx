@@ -35,6 +35,7 @@ const NAV = [
       { id: "classes", label: "Classes", icon: "classroom" },
       { id: "subjects", label: "Subjects", icon: "book" },
       { id: "teacher-assignment", label: "Teacher Assignment", icon: "userCheck" },
+      { id: "homework", label: "Homework Assignments", icon: "clipboard" },
     ],
   },
   {
@@ -65,7 +66,7 @@ const NAV = [
 
 const FLAT_NAV = NAV.flatMap(item => (item.type === "group" ? item.children : [item]));
 
-export default function AdminDashboard({ user, onLogout }) {
+export default function AdminDashboard({ user, onLogout, onUserUpdate }) {
   const cls = useAsync(() => api.getClassrooms(), []);
   const students = useAsync(() => api.getStudents(), []);
   const teachers = useAsync(() => api.getTeachers(), []);
@@ -324,6 +325,7 @@ export default function AdminDashboard({ user, onLogout }) {
           onLogout={onLogout}
           onNavigate={setActiveNav}
           onOpenClassroom={setViewId}
+          onUserUpdate={onUserUpdate}
         />
       )}
     </DashboardLayout>
