@@ -325,13 +325,12 @@ label {
 }
 
 .brand-mark {
-  height: 32px;
+  height: 40px;
   width: auto;
-  max-width: 168px;
+  max-width: 200px;
   object-fit: contain;
   flex-shrink: 0;
   display: block;
-  filter: brightness(0) invert(1);
 }
 
 .sidebar-close-mobile {
@@ -2855,23 +2854,14 @@ section[id] {
     padding: 20px 10px;
   }
 
-  .sidebar.collapsed .sidebar-brand-wrap::before {
-    content: "A";
-    display: grid;
-    place-items: center;
-    width: 34px;
-    height: 34px;
-    border-radius: var(--r-sm);
-    background: var(--primary);
-    color: #ffffff;
-    font-weight: 700;
-    font-size: 17px;
-    margin: 0 auto;
+  .sidebar.collapsed .sidebar-brand {
+    justify-content: center;
   }
 
-  .sidebar.collapsed .sidebar-brand,
   .sidebar.collapsed .brand-mark {
-    display: none;
+    height: auto;
+    width: 54px;
+    max-width: 54px;
   }
 
   .sidebar.collapsed .sidebar-nav {
@@ -4003,116 +3993,38 @@ section[id] {
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Sign-in: built from the dashboard's own pieces (navy sidebar panel,  */
-/* white .panel card, .section-tabs, default inputs and buttons).      */
-/* ------------------------------------------------------------------ */
-
 .login-page {
   display: flex;
+  align-items: center;
+  justify-content: center;
   min-height: 100dvh;
+  padding: 32px 20px;
   background: var(--bg);
-}
-
-.login-aside {
-  display: flex;
-  flex-direction: column;
-  width: 420px;
-  flex-shrink: 0;
-  padding: 28px 28px 24px;
-  background: var(--navy);
-  color: #ffffff;
-}
-
-.login-aside .brand-mark {
-  align-self: flex-start;
-  height: 36px;
-  max-width: 190px;
-}
-
-.login-aside-copy {
-  margin: auto 0 28px;
-}
-
-.login-aside-copy h2 {
-  margin: 0 0 10px;
-  color: #ffffff;
-  font-size: 28px;
-  font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
-}
-
-.login-aside-copy p {
-  margin: 0;
-  color: rgba(255, 255, 255, 0.72);
-  font-size: 15px;
-  line-height: 1.6;
-}
-
-.login-aside-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0 0 auto;
-  padding: 0;
-  list-style: none;
-}
-
-.login-aside-list .nav-item {
-  align-items: flex-start;
-  min-height: 0;
-  padding: 12px 14px;
-  cursor: default;
-  transition: background var(--ease), box-shadow var(--ease), color var(--ease);
-}
-
-.login-aside-list .nav-icon {
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.login-aside-item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.login-aside-item strong {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.login-aside-item span {
-  font-size: 13px;
-  font-weight: 400;
-  opacity: 0.8;
-}
-
-.login-aside-foot {
-  margin: 24px 0 0;
-  color: rgba(255, 255, 255, 0.5);
-  font-size: 12.5px;
 }
 
 .login-main {
   display: flex;
-  flex: 1;
-  align-items: center;
+  width: 100%;
   justify-content: center;
   min-width: 0;
-  padding: 40px 24px;
 }
 
 .login-card {
   width: 100%;
   max-width: 440px;
-  padding: 32px;
+  padding: 36px 32px;
   box-shadow: var(--shadow-sm);
+}
+
+.login-brand {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 24px;
 }
 
 .login-head {
   margin-bottom: 22px;
+  text-align: center;
 }
 
 .login-tabs {
@@ -4136,6 +4048,17 @@ section[id] {
 
 .password-field input {
   padding-right: 46px;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.password-field input::-ms-reveal,
+.password-field input::-ms-clear,
+.password-field input::-webkit-credentials-auto-fill-button,
+.password-field input::-webkit-textfield-decoration-container {
+  display: none !important;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .password-toggle {
@@ -4183,28 +4106,11 @@ section[id] {
 
 @media (max-width: 900px) {
   .login-page {
-    flex-direction: column;
-  }
-
-  /* On small screens the panel becomes a top bar: logo only, like the dashboard header. */
-  .login-aside {
-    width: 100%;
-    padding: 18px 20px;
-  }
-
-  .login-aside-copy,
-  .login-aside-list,
-  .login-aside-foot {
-    display: none;
-  }
-
-  .login-main {
-    align-items: flex-start;
-    padding: 24px 16px 32px;
+    padding: 24px 16px;
   }
 
   .login-card {
-    padding: 24px 20px;
+    padding: 28px 20px;
   }
 }
 
@@ -4216,11 +4122,6 @@ section[id] {
   gap: 18px;
   min-height: 100dvh;
   background: var(--navy);
-}
-
-.session-check .brand-mark {
-  height: 40px;
-  max-width: 210px;
 }
 
 .session-check .loading {

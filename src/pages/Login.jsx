@@ -4,24 +4,9 @@ import { api } from "../api/client";
 import Icon from "../components/Icon";
 
 const ROLES = [
-  {
-    id: "admin",
-    label: "Admin",
-    icon: "shield",
-    hint: "Set up classes, people and subjects",
-  },
-  {
-    id: "teacher",
-    label: "Teacher",
-    icon: "userCheck",
-    hint: "Mark attendance for your subjects",
-  },
-  {
-    id: "student",
-    label: "Student",
-    icon: "graduationCap",
-    hint: "Follow your attendance and notices",
-  },
+  { id: "admin", label: "Admin", icon: "shield" },
+  { id: "teacher", label: "Teacher", icon: "userCheck" },
+  { id: "student", label: "Student", icon: "graduationCap" },
 ];
 
 export default function Login({ onLogin }) {
@@ -55,29 +40,12 @@ export default function Login({ onLogin }) {
 
   return (
     <div className="login-page">
-      {/* Mirrors the dashboard sidebar: same navy panel, logo and item style. */}
-      <aside className="login-aside">
-        <img className="brand-mark" src="/attendx-logo.png" alt="AttendX" />
-        <div className="login-aside-copy">
-          <h2>Attendance for every classroom</h2>
-          <p>One place for admins, teachers and students to keep attendance accurate and visible.</p>
-        </div>
-        <ul className="login-aside-list">
-          {ROLES.map(item => (
-            <li key={item.id} className={`nav-item ${item.id === role ? "active" : ""}`}>
-              <Icon name={item.icon} size={18} className="nav-icon" />
-              <span className="login-aside-item">
-                <strong>{item.label}</strong>
-                <span>{item.hint}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-        <p className="login-aside-foot">AttendX · Attendance Management System</p>
-      </aside>
-
       <main className="login-main">
         <section className="panel login-card">
+          <div className="login-brand">
+            <img className="brand-mark" src="/attendx-logo.png" alt="AttendX" />
+          </div>
+
           <div className="page-header login-head">
             <h2>Welcome back</h2>
             <p className="page-subtitle">Choose your portal and sign in to continue.</p>

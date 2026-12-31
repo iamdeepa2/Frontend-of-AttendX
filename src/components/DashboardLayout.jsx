@@ -120,8 +120,49 @@ function Brand() {
   );
 }
 
-function Sidebar({ user, navItems, onNavigate, onLogout, open, onClose, collapsed }) {
+function Sidebar({
+  user,
+  navItems,
+  onNavigate,
+  onLogout,
+  open,
+  onClose,
+  collapsed,
+  sidebarRef,
+  onSidebarHoverEnter,
+  onSidebarHoverMove,
+  onSidebarHoverLeave,
+}) {
   const [closedGroups, setClosedGroups] = useState({});
+  const hoverTimer = useRef(null);
+  const lastHovered = useRef(null);
+
+  useEffect(() => () => clearTimeout(hoverTimer.current), []);
+
+  function cancelHover() {
+    if (hoverTimer.current) {
+      clearTimeout(hoverTimer.current);
+      hoverTimer.current = null;
+    }
+  }
+
+  function handleHoverEnd() {
+    cancelHover();
+    lastHovered.current = null;
+  }
+
+  function handleHoverStart(item, event) {
+    if (event.pointerType !== "mouse") return;
+    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    if (item.active || lastHovered.current === item.id) return;
+    cancelHover();
+    hoverTimer.current = setTimeout(() => {
+      hoverTimer.current = null;
+      lastHovered.current = item.id;
+      item.onSelect?.();
+      onNavigate?.();
+    }, 120);
+  }
 
   function toggleGroup(id) {
     setClosedGroups(current => ({ ...current, [id]: !current[id] }));
@@ -133,7 +174,10 @@ function Sidebar({ user, navItems, onNavigate, onLogout, open, onClose, collapse
         key={item.id}
         type="button"
         className={`nav-item ${item.active ? "active" : ""}`}
+        onPointerEnter={event => handleHoverStart(item, event)}
         onClick={() => {
+          cancelHover();
+          lastHovered.current = item.id;
           item.onSelect?.();
           onNavigate?.();
         }}
@@ -151,9 +195,16 @@ function Sidebar({ user, navItems, onNavigate, onLogout, open, onClose, collapse
     <>
       {open && <div className="sidebar-backdrop" onClick={onClose} />}
       <aside
+        ref={sidebarRef}
         id="main-navigation"
         className={`sidebar ${open ? "open" : ""} ${collapsed ? "collapsed" : ""}`}
         aria-label="Navigation"
+        onPointerEnter={onSidebarHoverEnter}
+        onPointerMove={onSidebarHoverMove}
+        onPointerLeave={event => {
+          handleHoverEnd();
+          onSidebarHoverLeave?.(event);
+        }}
       >
         <div className="sidebar-inner">
           <div className="sidebar-brand-wrap">
@@ -244,6 +295,10 @@ function TopHeader({
   onLogout,
   menuOpen,
   showSettings = true,
+  menuButtonRef,
+  onMenuHoverEnter,
+  onMenuHoverMove,
+  onMenuHoverLeave,
 }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -274,9 +329,13 @@ function TopHeader({
       <header className="header">
         <div className="header-left">
           <button
+            ref={menuButtonRef}
             type="button"
             className="menu-toggle"
             onClick={onMenu}
+            onPointerEnter={onMenuHoverEnter}
+            onPointerMove={onMenuHoverMove}
+            onPointerLeave={onMenuHoverLeave}
             aria-label="Toggle navigation"
             aria-expanded={menuOpen}
             aria-controls="main-navigation"
@@ -380,6 +439,64 @@ export default function DashboardLayout({
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const menuButtonRef = useRef(null);
+  const sidebarRef = useRef(null);
+  const hoverCloseTimer = useRef(null);
+  const lastPointer = useRef(null);
+
+  const isMobile = () => window.matchMedia("(max-width: 900px)").matches;
+  const canDesktopHover = () =>
+    window.matchMedia("(min-width: 901px) and (hover: hover) and (pointer: fine)").matches;
+
+  function cancelHoverClose() {
+    if (hoverCloseTimer.current) {
+      clearTimeout(hoverCloseTimer.current);
+      hoverCloseTimer.current = null;
+    }
+  }
+
+  function pointerInsideHoverZone() {
+    const pos = lastPointer.current;
+    if (!pos || typeof document === "undefined" || !document.elementFromPoint) return false;
+    const element = document.elementFromPoint(pos.x, pos.y);
+    return Boolean(
+      (sidebarRef.current && sidebarRef.current.contains(element)) ||
+        (menuButtonRef.current && menuButtonRef.current.contains(element))
+    );
+  }
+
+  function handleHoverEnter(event) {
+    if (!canDesktopHover() || event.pointerType !== "mouse") return;
+    lastPointer.current = { x: event.clientX, y: event.clientY };
+    cancelHoverClose();
+    setCollapsed(false);
+  }
+
+  function handleHoverMove(event) {
+    if (!canDesktopHover() || event.pointerType !== "mouse") return;
+    lastPointer.current = { x: event.clientX, y: event.clientY };
+  }
+
+  function handleHoverLeave(event) {
+    if (!canDesktopHover() || event.pointerType !== "mouse") return;
+    lastPointer.current = { x: event.clientX, y: event.clientY };
+    const related = event.relatedTarget;
+    if (
+      (sidebarRef.current && sidebarRef.current.contains(related)) ||
+      (menuButtonRef.current && menuButtonRef.current.contains(related))
+    ) {
+      cancelHoverClose();
+      return;
+    }
+    cancelHoverClose();
+    hoverCloseTimer.current = setTimeout(() => {
+      hoverCloseTimer.current = null;
+      if (pointerInsideHoverZone()) return;
+      setCollapsed(true);
+    }, 220);
+  }
+
+  useEffect(() => () => clearTimeout(hoverCloseTimer.current), []);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -393,6 +510,7 @@ export default function DashboardLayout({
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 900px)");
     const handleChange = () => {
+      cancelHoverClose();
       if (mq.matches) {
         setMenuOpen(false);
         setCollapsed(false);
@@ -402,11 +520,14 @@ export default function DashboardLayout({
     return () => mq.removeEventListener("change", handleChange);
   }, []);
 
-  function handleMenu() {
-    if (window.matchMedia("(max-width: 900px)").matches) {
+  function handleMenu(event) {
+    cancelHoverClose();
+    if (isMobile()) {
       setMenuOpen(value => !value);
-    } else {
+    } else if (!canDesktopHover() || event?.detail === 0) {
       setCollapsed(value => !value);
+    } else {
+      setCollapsed(false);
     }
   }
 
@@ -421,6 +542,10 @@ export default function DashboardLayout({
         open={menuOpen}
         onClose={() => setMenuOpen(false)}
         collapsed={collapsed}
+        sidebarRef={sidebarRef}
+        onSidebarHoverEnter={handleHoverEnter}
+        onSidebarHoverMove={handleHoverMove}
+        onSidebarHoverLeave={handleHoverLeave}
       />
       <div className="main-column">
         <TopHeader
@@ -433,6 +558,10 @@ export default function DashboardLayout({
           onOpenNotices={onNavigate ? () => onNavigate("notices") : undefined}
           showSettings={showSettings}
           onLogout={onLogout}
+          menuButtonRef={menuButtonRef}
+          onMenuHoverEnter={handleHoverEnter}
+          onMenuHoverMove={handleHoverMove}
+          onMenuHoverLeave={handleHoverLeave}
         />
         <main id="main-content" className="dashboard-content" tabIndex={-1}>
           {children}
