@@ -61,7 +61,6 @@ export default function DashboardOverview({ data, loading = {}, onNavigate }) {
   const absent = records.length - present;
   const rate = records.length ? Math.round((present / records.length) * 100) : 0;
   const roomNames = Object.fromEntries(classrooms.map(room => [room.id, room.name]));
-  const assignmentCount = classrooms.reduce((sum, room) => sum + (room.assignment_count || 0), 0);
   const steps = [
     {
       id: "classes",
@@ -94,14 +93,6 @@ export default function DashboardOverview({ data, loading = {}, onNavigate }) {
       done: classrooms.some(room => room.student_count > 0),
       go: "students",
       action: "Add students",
-    },
-    {
-      id: "assign",
-      title: "Assign teachers to subjects",
-      text: "A teacher can only mark attendance for subjects assigned to them.",
-      done: assignmentCount > 0,
-      go: "teacher-assignment",
-      action: "Assign",
     },
     {
       id: "attendance",

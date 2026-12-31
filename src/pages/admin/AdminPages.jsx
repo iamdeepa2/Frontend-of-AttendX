@@ -550,12 +550,6 @@ const WORKSPACE_LINKS = [
     text: "Review subjects and how widely they are taught.",
   },
   {
-    id: "teacher-assignment",
-    icon: "userCheck",
-    title: "Teacher assignment",
-    text: "Decide which teacher teaches each subject in every classroom.",
-  },
-  {
     id: "reports",
     icon: "chart",
     title: "Report generator",

@@ -34,7 +34,6 @@ const NAV = [
     children: [
       { id: "classes", label: "Classes", icon: "classroom" },
       { id: "subjects", label: "Subjects", icon: "book" },
-      { id: "teacher-assignment", label: "Teacher Assignment", icon: "userCheck" },
       { id: "homework", label: "Homework Assignments", icon: "clipboard" },
     ],
   },
@@ -256,16 +255,7 @@ export default function AdminDashboard({ user, onLogout, onUserUpdate }) {
                             <td>{row.student_count ?? 0}</td>
                             <td>{row.teacher_count ?? 0}</td>
                             <td>{row.subject_count ?? 0}</td>
-                            <td>
-                              <button
-                                type="button"
-                                className="link-btn"
-                                onClick={() => setActiveNav("teacher-assignment")}
-                                title="Open Teacher Assignment"
-                              >
-                                {row.assignment_count ?? 0}
-                              </button>
-                            </td>
+                            <td>{row.assignment_count ?? 0}</td>
                             <td className="actions">
                               <button type="button" className="btn-secondary btn-sm" onClick={() => openEdit(row)}>
                                 Edit

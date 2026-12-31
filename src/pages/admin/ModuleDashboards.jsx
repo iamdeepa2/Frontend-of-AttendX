@@ -8,7 +8,6 @@ import { downloadCSV, percentOf, rateTone, studentSummary } from "../../lib/help
 import { formatDate, formatBytes } from "./adminUtils";
 import { Section, Chip, Directory } from "./adminShared";
 import PeopleDashboard, { SearchField } from "./PeopleDashboard";
-import AssignmentDashboard from "./AssignmentDashboard";
 import RegisterDashboard from "./RegisterDashboard";
 import DashboardOverview from "./DashboardOverview";
 import {
@@ -718,7 +717,6 @@ const DASHBOARDS = {
   "class-attendance": RegisterDashboard,
   "attendance-history": AttendanceHistoryDashboard,
   "attendance-reports": AttendanceReportsDashboard,
-  "teacher-assignment": AssignmentDashboard,
   subjects: SubjectsDashboard,
   homework: HomeworkDashboard,
   notices: NoticesDashboard,

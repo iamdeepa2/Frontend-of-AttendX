@@ -153,8 +153,7 @@ export default function RegisterDashboard({ data }) {
           </div>
         )}
         <p className="info-hint" style={{ marginTop: 12 }}>
-          Teachers mark attendance from their own portal for the subjects assigned to them. Use
-          Teacher Assignment to give a subject a teacher.
+          Teachers mark attendance from their own portal for the subjects assigned to them.
         </p>
       </Section>
     </>

@@ -260,7 +260,6 @@ export default function PeopleDashboard({ kind, data, loading, reload }) {
             <p className="info-hint">
               Share the email and password with the {kind} so they can sign in to the{" "}
               {config.singular} portal. They can change the password from their profile.
-              {isTeacher && " Assign subjects from Teacher Assignment so they can mark attendance."}
             </p>
           </form>
         </Section>
