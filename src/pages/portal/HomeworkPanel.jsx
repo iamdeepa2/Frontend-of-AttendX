@@ -799,7 +799,7 @@ export default function HomeworkPanel({ role, user }) {
 
       {detail && (
         <Section
-          title={`Submissions · ${detail.title}`}
+          title={role === "student" ? detail.title : `Submissions · ${detail.title}`}
           action={
             <button
               type="button"
@@ -811,79 +811,129 @@ export default function HomeworkPanel({ role, user }) {
           }
         >
           <div className="assignment-detail">
-            <div className="assignment-detail-main">
+            <div
+              className="assignment-detail-main"
+              style={role === "student" ? { gridColumn: "1 / -1" } : undefined}
+            >
               <div className="assignment-detail-head">
                 <h4>{detail.title}</h4>
-                <Chip tone="tone-blue">{detail.subject_name}</Chip>
+                <Chip tone={STATUS_TONE[detail.status] || "tone-blue"}>{detail.status}</Chip>
               </div>
               <div className="assignment-tags">
+                <span><Icon name="book" size={13} /> {detail.subject_name}</span>
                 <span><Icon name="classroom" size={13} /> {detail.classroom_name}</span>
+                <span><Icon name="user" size={13} /> {detail.teacher_name}</span>
                 <span><Icon name="clock" size={13} /> Due {formatDue(detail.due_at)}</span>
-                <span><Icon name="userCheck" size={13} /> {detail.submission_count ?? 0} submitted</span>
               </div>
               {detail.description && <p className="assignment-instructions">{detail.description}</p>}
               {detail.attachment && <div style={{ marginTop: 10 }}><FileLink dataUrl={detail.attachment} name={detail.attachment_name} /></div>}
+              {role === "student" && (
+                <div style={{ marginTop: 14 }}>
+                  {detail.submission?.feedback && (
+                    <p className="assignment-instructions" style={{ whiteSpace: "pre-wrap" }}>
+                      <strong>Feedback:</strong> {detail.submission.feedback}
+                    </p>
+                  )}
+                  {detail.submission?.marks != null && (
+                    <p className="assignment-instructions"><strong>Marks:</strong> {detail.submission.marks}</p>
+                  )}
+                  {detail.submission?.answer_text && (
+                    <p className="assignment-instructions" style={{ whiteSpace: "pre-wrap" }}>
+                      <strong>Your answer:</strong> {detail.submission.answer_text}
+                    </p>
+                  )}
+                  {detail.submission?.file && (
+                    <div className="assignment-meta-row">
+                      <span>Submitted file:</span>
+                      <FileLink dataUrl={detail.submission.file} name={detail.submission.file_name} />
+                    </div>
+                  )}
+                  <div className="assignment-actions" style={{ marginTop: 12 }}>
+                    <button
+                      type="button"
+                      className="btn-sm"
+                      disabled={detail.status === "Reviewed" || Boolean(detail.submission && detail.is_overdue)}
+                      onClick={() => setSubmitting(detail)}
+                    >
+                      {detail.status === "Reviewed"
+                        ? "Reviewed"
+                        : detail.submission
+                          ? detail.is_overdue
+                            ? "Deadline passed"
+                            : "Update submission"
+                          : "Submit"}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
-            <div className="assignment-summary">
-              <div><strong>{detailSubmissions.filter(s => s.status === "Pending").length}</strong><span>Pending</span></div>
-              <div><strong>{detail.submission_count ?? 0}</strong><span>Submitted</span></div>
-              <div><strong>{detail.reviewed_count ?? 0}</strong><span>Reviewed</span></div>
-            </div>
+            {role !== "student" && (
+              <div className="assignment-summary">
+                <div><strong>{detailSubmissions.filter(s => s.status === "Pending").length}</strong><span>Pending</span></div>
+                <div><strong>{detailSubmissions.filter(s => !s.pending).length}</strong><span>Submitted</span></div>
+                <div><strong>{detailSubmissions.filter(s => s.status === "Late").length}</strong><span>Late</span></div>
+                <div><strong>{detail.reviewed_count ?? 0}</strong><span>Reviewed</span></div>
+              </div>
+            )}
           </div>
-          <div className="assignment-toolbar" style={{ marginBottom: 12 }}>
-            <select
-              className="filter-select"
-              aria-label="Filter submissions by status"
-              value={subFilter}
-              onChange={event => setSubFilter(event.target.value)}
-            >
-              <option value="">All submission statuses</option>
-              {["Pending", "Submitted", "Late", "Reviewed"].map(status => (
-                <option key={status} value={status}>{status}</option>
-              ))}
-            </select>
-          </div>
-          {filteredSubmissions.length ? (
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Student</th>
-                    <th>Submitted</th>
-                    <th>Status</th>
-                    <th>Marks</th>
-                    <th>Feedback</th>
-                    <th className="actions">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredSubmissions.map(sub => (
-                    <tr key={sub.id}>
-                      <td><strong>{sub.student_name}</strong></td>
-                      <td>{sub.submitted_at ? formatDue(sub.submitted_at) : "—"}</td>
-                      <td><Chip tone={STATUS_TONE[sub.status]}>{sub.status}</Chip></td>
-                      <td>{sub.marks ?? "—"}</td>
-                      <td>{sub.feedback ? <span style={{ whiteSpace: "pre-wrap" }}>{sub.feedback}</span> : "—"}</td>
-                      <td className="actions">
-                        {sub.pending ? (
-                          <span>Not submitted</span>
-                        ) : (
-                          <button
-                            type="button"
-                            className="btn-secondary btn-sm"
-                            onClick={() => setReviewing(sub)}
-                          >
-                            {sub.status === "Reviewed" ? "Edit review" : "Review"}
-                          </button>
-                        )}
-                      </td>
-                    </tr>
+          {role !== "student" && (
+            <>
+              <div className="assignment-toolbar" style={{ marginBottom: 12 }}>
+                <select
+                  className="filter-select"
+                  aria-label="Filter submissions by status"
+                  value={subFilter}
+                  onChange={event => setSubFilter(event.target.value)}
+                >
+                  <option value="">All submission statuses</option>
+                  {["Pending", "Submitted", "Late", "Reviewed"].map(status => (
+                    <option key={status} value={status}>{status}</option>
                   ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <EmptyState icon="upload" title="No matching submissions" text="No students match this status filter for the assignment." />
+                </select>
+              </div>
+              {filteredSubmissions.length ? (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Student</th>
+                        <th>Submitted</th>
+                        <th>Status</th>
+                        <th>Marks</th>
+                        <th>Feedback</th>
+                        <th className="actions">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredSubmissions.map(sub => (
+                        <tr key={sub.id}>
+                          <td><strong>{sub.student_name}</strong></td>
+                          <td>{sub.submitted_at ? formatDue(sub.submitted_at) : "—"}</td>
+                          <td><Chip tone={STATUS_TONE[sub.status]}>{sub.status}</Chip></td>
+                          <td>{sub.marks ?? "—"}</td>
+                          <td>{sub.feedback ? <span style={{ whiteSpace: "pre-wrap" }}>{sub.feedback}</span> : "—"}</td>
+                          <td className="actions">
+                            {sub.pending ? (
+                              <span>Not submitted</span>
+                            ) : (
+                              <button
+                                type="button"
+                                className="btn-secondary btn-sm"
+                                onClick={() => setReviewing(sub)}
+                              >
+                                {sub.status === "Reviewed" ? "Edit review" : "Review"}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <EmptyState icon="upload" title="No matching submissions" text="No students match this status filter for the assignment." />
+              )}
+            </>
           )}
         </Section>
       )}
@@ -903,6 +953,13 @@ export default function HomeworkPanel({ role, user }) {
                     {item.submission && (
                       <Chip tone={STATUS_TONE[item.status]}>{item.status}</Chip>
                     )}
+                    <button
+                      type="button"
+                      className="btn-secondary btn-sm"
+                      onClick={() => { setDetailId(item.id); setSubFilter(""); }}
+                    >
+                      Details
+                    </button>
                     <button
                       type="button"
                       className="btn-sm"

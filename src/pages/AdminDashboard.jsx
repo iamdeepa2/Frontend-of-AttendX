@@ -34,7 +34,6 @@ const NAV = [
     children: [
       { id: "classes", label: "Classes", icon: "classroom" },
       { id: "subjects", label: "Subjects", icon: "book" },
-      { id: "homework", label: "Homework Assignments", icon: "clipboard" },
     ],
   },
   {
