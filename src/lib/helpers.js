@@ -24,9 +24,9 @@ export function percentOf(part, total) {
   return total ? Math.round((part / total) * 100) : 0;
 }
 
-/** Tone for an attendance percentage: 75%+ is healthy, under 50% is at risk. */
+/** Tone for an attendance percentage: 80%+ is healthy, under 50% is at risk. */
 export function rateTone(rate) {
-  if (rate >= 75) return "tone-green";
+  if (rate >= 80) return "tone-green";
   if (rate >= 50) return "tone-amber";
   return "tone-red";
 }

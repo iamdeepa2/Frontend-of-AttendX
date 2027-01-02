@@ -5,10 +5,10 @@ import { formatDate } from "../lib/helpers";
  * Attendance charts, drawn as plain SVG/HTML.
  * Colors (validated for colour-vision deficiency): present = brand blue,
  * absent = orange. Text always uses text tokens, never a series color.
- * Every mark has a hover/focus tooltip; the 75% requirement is a dashed reference line.
+ * Every mark has a hover/focus tooltip; the 80% requirement is a dashed reference line.
  */
 
-export const TARGET_RATE = 75;
+export const TARGET_RATE = 80;
 
 function useWidth() {
   const ref = useRef(null);

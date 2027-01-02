@@ -24,7 +24,7 @@ admin (the first admin is created on the server with `python manage.py createadm
    earlier) → mark each student → save. Saving the same class, subject and day again
    updates that sheet instead of creating duplicates.
 3. **Student checks their record** — dashboard with overall and subject-wise percentages,
-   a warning below 75 %, full history with filters, and notices.
+   a warning below 80 %, full history with filters, and notices.
 4. **Admin follows up** — *Class Attendance* (daily register per classroom),
    *Attendance History*, *Attendance Reports* and the *Report Generator*
    (student-wise, subject-wise and low-attendance lists, all exportable as CSV),

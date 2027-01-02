@@ -28,7 +28,7 @@ import {
   newestFirst,
 } from "./portalData";
 
-const REQUIRED_PERCENT = 75;
+const REQUIRED_PERCENT = 80;
 
 const NAV = [
   { id: "dashboard", label: "Dashboard", icon: "dashboard" },

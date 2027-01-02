@@ -484,7 +484,7 @@ export function ReportsDashboard({ data }) {
   const [subjectId, setSubjectId] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const [threshold, setThreshold] = useState(75);
+  const [threshold, setThreshold] = useState(80);
   const [report, setReport] = useState(null);
   const [generating, setGenerating] = useState(false);
   const [reportError, setReportError] = useState("");
@@ -620,7 +620,7 @@ export function ReportsDashboard({ data }) {
                   min="1"
                   max="100"
                   value={threshold}
-                  onChange={event => setThreshold(Math.min(100, Math.max(1, Number(event.target.value) || 75)))}
+                  onChange={event => setThreshold(Math.min(100, Math.max(1, Number(event.target.value) || 80)))}
                 />
               </div>
             )}
