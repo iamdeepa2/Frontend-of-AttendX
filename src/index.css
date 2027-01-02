@@ -3333,6 +3333,76 @@ section[id] {
   border-radius: var(--r-md);
 }
 
+.profile-teachers-mobile {
+  display: none;
+}
+
+.profile-teacher-card {
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.profile-teacher-card + .profile-teacher-card {
+  margin-top: 12px;
+}
+
+.profile-teacher-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.profile-teacher-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.profile-teacher-row:first-child {
+  padding-top: 0;
+}
+
+.profile-teacher-label {
+  flex: 0 0 112px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+
+.profile-teacher-value {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .profile-teachers-table {
+    display: none;
+  }
+
+  .profile-teachers-mobile {
+    display: block;
+  }
+}
+
+@media (max-width: 420px) {
+  .profile-teacher-row {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .profile-teacher-label {
+    flex-basis: auto;
+  }
+}
+
 .portal-profile-item span {
   display: block;
   font-size: 12px;

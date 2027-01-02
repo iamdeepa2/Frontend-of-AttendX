@@ -298,38 +298,70 @@ export default function StudentPortal({ user, onLogout, onUserUpdate }) {
           </Section>
           <Section title="My teachers & subjects">
             {teachers.length ? (
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Teacher</th>
-                      <th>Subject</th>
-                      <th>Contact number</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {teachers.map(teacher => {
-                      const subjectsList = teacher.subjects && teacher.subjects.length
-                        ? teacher.subjects
-                        : [{ id: `none-${teacher.id}`, name: "—" }];
-                      return subjectsList.map((subject, index) => (
-                        <tr key={`${teacher.id}-${subject.id}`}>
-                          <td>
-                            <strong>{teacher.name}</strong>
-                            <div className="panel-sub" style={{ marginTop: 2 }}>{teacher.email || "—"}</div>
-                          </td>
-                          <td>{subject.name}</td>
-                          {index === 0 ? (
-                            <td rowSpan={subjectsList.length}>
-                              {teacher.phone || "Contact number not available"}
+              <>
+                <div className="table-wrap profile-teachers-table">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Teacher</th>
+                        <th>Subject</th>
+                        <th>Contact number</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {teachers.map(teacher => {
+                        const subjectsList = teacher.subjects && teacher.subjects.length
+                          ? teacher.subjects
+                          : [{ id: `none-${teacher.id}`, name: "-" }];
+                        return subjectsList.map((subject, index) => (
+                          <tr key={`${teacher.id}-${subject.id}`}>
+                            <td>
+                              <strong>{teacher.name}</strong>
+                              <div className="panel-sub" style={{ marginTop: 2 }}>{teacher.email || "-"}</div>
                             </td>
-                          ) : null}
-                        </tr>
-                      ));
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                            <td>{subject.name}</td>
+                            {index === 0 ? (
+                              <td rowSpan={subjectsList.length}>
+                                {teacher.phone || "Contact number not available"}
+                              </td>
+                            ) : null}
+                          </tr>
+                        ));
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="profile-teachers-mobile">
+                  {teachers.map(teacher => {
+                    const subjectsList = teacher.subjects && teacher.subjects.length
+                      ? teacher.subjects
+                      : [{ id: `none-${teacher.id}`, name: "-" }];
+                    return (
+                      <div key={teacher.id} className="profile-teacher-card">
+                        <div className="profile-teacher-row">
+                          <span className="profile-teacher-label">Teacher</span>
+                          <div className="profile-teacher-value">
+                            <strong>{teacher.name}</strong>
+                            <div className="panel-sub" style={{ marginTop: 2 }}>{teacher.email || "-"}</div>
+                          </div>
+                        </div>
+                        <div className="profile-teacher-row">
+                          <span className="profile-teacher-label">Subject{subjectsList.length > 1 ? "s" : ""}</span>
+                          <div className="profile-teacher-value">
+                            {subjectsList.map(subject => (
+                              <div key={subject.id}>{subject.name}</div>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="profile-teacher-row">
+                          <span className="profile-teacher-label">Contact number</span>
+                          <div className="profile-teacher-value">{teacher.phone || "Contact number not available"}</div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
             ) : (
               <p className="panel-sub" style={{ margin: 0 }}>
                 No teachers assigned yet.
