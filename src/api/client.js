@@ -149,10 +149,13 @@ export const api = {
   deleteTeacher: teachers.remove,
 
   getSubjects: subjects.list,
-  createSubject: (name, classroomId) =>
-    subjects.create(classroomId ? { name, classroom_id: classroomId } : { name }),
+  createSubject: (bodyOrName, classroomId) => {
+    if (bodyOrName && typeof bodyOrName === "object") return subjects.create(bodyOrName);
+    return subjects.create(classroomId ? { name: bodyOrName, classroom_id: classroomId } : { name: bodyOrName });
+  },
   updateSubject: subjects.update,
   deleteSubject: subjects.remove,
+  removeSubjectAssignment: (classroomId, subjectId) => classroomSubjects.remove(classroomId, subjectId),
 
   getClassrooms: classrooms.list,
   createClassroom: (name) => classrooms.create({ name }),

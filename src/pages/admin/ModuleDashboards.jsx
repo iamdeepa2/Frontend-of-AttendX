@@ -7,7 +7,7 @@ import { PageHeader, StatCard, EmptyState, LoadingState } from "../../components
 import { downloadCSV, percentOf, rateTone, studentSummary } from "../../lib/helpers";
 import { formatDate, formatBytes } from "./adminUtils";
 import { Section, Chip, Directory } from "./adminShared";
-import PeopleDashboard, { SearchField } from "./PeopleDashboard";
+import PeopleDashboard from "./PeopleDashboard";
 import RegisterDashboard from "./RegisterDashboard";
 import DashboardOverview from "./DashboardOverview";
 import {
@@ -16,220 +16,277 @@ import {
   ProfileDashboard,
   SettingsDashboard,
 } from "./AdminPages";
-export function SubjectsDashboard({ data, reload }) {
-  const subjects = data.subjects || [];
-  const rooms = data.classrooms || [];
-  const details = useAsync(
-    () => Promise.all(rooms.map(room => api.getClassroom(room.id))),
-    [data.classrooms]
-  );
-  const [name, setName] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [query, setQuery] = useState("");
-  const [editing, setEditing] = useState(null);
-
-  const usage = useMemo(() => {
-    const map = new Map();
-    const entry = id => {
-      if (!map.has(id)) map.set(id, { classes: [], teachers: 0 });
-      return map.get(id);
-    };
-    (details.data || []).forEach(room => {
-      (room.subjects || []).forEach(subject => entry(subject.id).classes.push(room.name));
-      (room.teachers || []).forEach(teacher =>
-        (teacher.subjects || []).forEach(subject => {
-          entry(subject.id).teachers += 1;
-        })
-      );
-    });
-    return map;
-  }, [details.data]);
-
-  const used = subjects.filter(subject => usage.get(subject.id)?.classes.length).length;
-  const unstaffed = subjects.filter(
-    subject => usage.get(subject.id)?.classes.length && !usage.get(subject.id)?.teachers
-  ).length;
-  const needle = query.trim().toLowerCase();
-  const rows = subjects
-    .filter(subject => !needle || subject.name.toLowerCase().includes(needle))
-    .map(subject => ({
-      ...subject,
-      classes: usage.get(subject.id)?.classes || [],
-      teachers: usage.get(subject.id)?.teachers || 0,
-    }));
-
-  function refresh() {
-    reload?.subjects?.();
-    reload?.classrooms?.();
-    details.reload();
-  }
-
-  async function submit(event) {
-    event.preventDefault();
-    if (!name.trim()) return;
-    setSaving(true);
-    try {
-      const res = await api.createSubject(name.trim());
-      toast.success(res?.message || "Subject added.");
-      setName("");
-      refresh();
-    } catch (err) {
-      toast.error(err.message || "Could not add the subject.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function saveRename(event) {
-    event.preventDefault();
-    if (!editing?.name.trim()) return;
-    setSaving(true);
-    try {
-      await api.updateSubject({ id: editing.id, name: editing.name.trim() });
-      toast.success("Subject renamed.");
-      setEditing(null);
-      refresh();
-    } catch (err) {
-      toast.error(err.message || "Could not rename the subject.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function remove(subject) {
-    const warn = `Delete ${subject.name}? It is removed from every classroom and teacher, and all attendance recorded for it is deleted. This cannot be undone.`;
-    if (!window.confirm(warn)) return;
-    try {
-      await api.deleteSubject(subject.id);
-      toast.success(`${subject.name} deleted.`);
-      refresh();
-    } catch (err) {
-      toast.error(err.message || "Could not delete the subject.");
-    }
-  }
-
-  return (
-    <>
-      <PageHeader title="Subjects" subtitle="The subject catalogue, where each subject is taught and whether it has a teacher." />
-      <div className="stat-grid">
-        <StatCard icon="book" label="Subjects" value={subjects.length} tone="tone-blue" />
-        <StatCard icon="classroom" label="In a classroom" value={used} tone="tone-green" />
-        <StatCard icon="alert" label="Not in any classroom" value={subjects.length - used} tone="tone-slate" />
-        <StatCard
-          icon="userCheck"
-          label="Without a teacher"
-          value={unstaffed}
-          tone="tone-amber"
-          meta="In a class, nobody assigned"
-        />
-      </div>
-      <form className="inline-add-bar" onSubmit={submit}>
-        <span className="inline-add-title">Add a subject</span>
-        <input
-          value={name}
-          onChange={event => setName(event.target.value)}
-          placeholder="e.g. Operating Systems"
-          aria-label="Subject name"
-        />
-        <button type="submit" disabled={saving || !name.trim()}>
-          {saving ? "Adding..." : "Add subject"}
-        </button>
-      </form>
-      <Section
-        title="Subject catalogue"
-        action={<SearchField id="subject-search" value={query} onChange={setQuery} placeholder="Search subjects" />}
-      >
-        {details.loading && !details.data ? (
-          <LoadingState label="Loading subject usage..." />
-        ) : (
-          <Directory
-            rows={rows}
-            columns={[
-              {
-                key: "name",
-                label: "Subject",
-                render: row =>
-                  editing?.id === row.id ? (
-                    <form className="inline-add" onSubmit={saveRename}>
-                      <input
-                        autoFocus
-                        aria-label={`New name for ${row.name}`}
-                        value={editing.name}
-                        onChange={event => setEditing({ ...editing, name: event.target.value })}
-                      />
-                      <button type="submit" className="btn-sm" disabled={saving}>
-                        Save
-                      </button>
-                      <button type="button" className="btn-secondary btn-sm" onClick={() => setEditing(null)}>
-                        Cancel
-                      </button>
-                    </form>
-                  ) : (
-                    <strong>{row.name}</strong>
-                  ),
-              },
-              {
-                key: "classes",
-                label: "Classrooms",
-                render: row =>
-                  row.classes.length ? (
-                    <div className="portal-chip-row">
-                      {row.classes.map(room => (
-                        <Chip key={room} tone="tone-blue">
-                          {room}
-                        </Chip>
-                      ))}
-                    </div>
-                  ) : (
-                    <span className="muted">—</span>
-                  ),
-              },
-              {
-                key: "teachers",
-                label: "Status",
-                render: row =>
-                  !row.classes.length ? (
-                    <Chip tone="tone-slate">Unused</Chip>
-                  ) : row.teachers ? (
-                    <Chip tone="tone-green">
-                      {row.teachers} teacher{row.teachers === 1 ? "" : "s"}
-                    </Chip>
-                  ) : (
-                    <Chip tone="tone-amber">No teacher</Chip>
-                  ),
-              },
-              {
-                key: "actions",
-                label: "Actions",
-                className: "actions",
-                render: row => (
-                  <>
-                    <button
-                      type="button"
-                      className="btn-secondary btn-sm"
-                      onClick={() => setEditing({ id: row.id, name: row.name })}
-                    >
-                      Rename
-                    </button>
-                    <button type="button" className="btn-danger btn-sm" onClick={() => remove(row)}>
-                      Delete
-                    </button>
-                  </>
-                ),
-              },
-            ]}
-            emptyTitle={query ? "No matches" : "No subjects yet"}
-            emptyText={query ? "Try a different name." : "Add your first subject above, then attach it to a classroom."}
-          />
-        )}
-      </Section>
-    </>
-  );
-}
 
 const MAX_NOTICE_PHOTO = 2 * 1024 * 1024;
 const AUDIENCES = ["Everyone", "Students", "Teachers"];
 const EMPTY_NOTICE_FORM = { title: "", audience: "Everyone", message: "", photo: null };
+
+export function SubjectsDashboard({ data, reload }) {
+  const subjectsQuery = useAsync(() => api.getSubjects(), []);
+  const roomsQuery = useAsync(() => api.getClassrooms(), []);
+  const teachersQuery = useAsync(() => api.getTeachers(), []);
+  const subjects = useMemo(
+    () => (subjectsQuery.data?.length ? subjectsQuery.data : (data.subjects || [])),
+    [subjectsQuery.data, data.subjects]
+  );
+  const rooms = useMemo(
+    () => (roomsQuery.data?.length ? roomsQuery.data : (data.classrooms || [])),
+    [roomsQuery.data, data.classrooms]
+  );
+  const teachers = useMemo(
+    () => (teachersQuery.data?.length ? teachersQuery.data : (data.teachers || [])),
+    [teachersQuery.data, data.teachers]
+  );
+  const details = useAsync(
+    () => Promise.all(rooms.map(room => api.getClassroom(room.id))),
+    [rooms.map(room => room.id).join(",")]
+  );
+  const [name, setName] = useState("");
+  const [classroomId, setClassroomId] = useState("");
+  const [teacherId, setTeacherId] = useState("");
+  const [editId, setEditId] = useState("");
+  const [editClassroomId, setEditClassroomId] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [deletingKey, setDeletingKey] = useState("");
+
+  const selectedRoom = rooms.find(room => String(room.id) === String(classroomId));
+  const availableTeachers = useMemo(() => {
+    if (!selectedRoom) return [];
+    const ids = new Set((selectedRoom.teacher_ids || []).map(String));
+    const list = teachers.filter(teacher => ids.has(String(teacher.id)));
+    if (teacherId && !list.some(teacher => String(teacher.id) === String(teacherId))) {
+      const current = teachers.find(teacher => String(teacher.id) === String(teacherId));
+      if (current) list.unshift(current);
+    }
+    return list;
+  }, [selectedRoom, teachers, teacherId]);
+
+  const rows = useMemo(() => {
+    const detailRooms = details.data || [];
+    const hasDetails = detailRooms.length > 0;
+    return subjects.flatMap(subject => {
+      let assignments = Array.isArray(subject.assignments) ? subject.assignments : [];
+
+      if (hasDetails) {
+        const fromDetails = [];
+        detailRooms.forEach(room => {
+          const hasSubject = (room.subjects || []).some(item => String(item.id) === String(subject.id));
+          if (!hasSubject) return;
+          const teacher = (room.teachers || []).find(member =>
+            (member.subjects || []).some(item => String(item.id) === String(subject.id))
+          );
+          fromDetails.push({
+            classroom_id: room.id,
+            classroom_name: room.name,
+            teacher: teacher ? { id: teacher.id, name: teacher.name } : null,
+          });
+        });
+        if (fromDetails.length || assignments.length === 0) assignments = fromDetails;
+      }
+
+      if (!assignments.length) {
+        assignments = [{ classroom_id: "", classroom_name: "Not assigned", teacher: null }];
+      }
+
+      return assignments.map(assignment => ({
+        key: `${subject.id}-${assignment.classroom_id || "none"}`,
+        subjectId: subject.id,
+        subjectName: subject.name,
+        classroomId: assignment.classroom_id || "",
+        classroomName: assignment.classroom_name || "Not assigned",
+        teacherId: assignment.teacher?.id || "",
+        teacherName: assignment.teacher?.name || "Not assigned",
+      }));
+    });
+  }, [subjects, details.data]);
+
+  const reset = () => {
+    setName("");
+    setClassroomId("");
+    setTeacherId("");
+    setEditId("");
+    setEditClassroomId("");
+  };
+
+  const refresh = () => {
+    subjectsQuery.reload();
+    roomsQuery.reload();
+    teachersQuery.reload();
+    reload?.subjects?.();
+    reload?.classrooms?.();
+    reload?.teachers?.();
+    details.reload();
+  };
+
+  const submit = async event => {
+    event.preventDefault();
+    const cleanName = name.trim();
+    if (!cleanName) return toast.error("Enter a subject name.");
+    if (!classroomId) return toast.error("Choose a classroom/semester.");
+
+    setSaving(true);
+    try {
+      const payload = {
+        name: cleanName,
+        classroom_id: Number(classroomId),
+        teacher_id: teacherId ? Number(teacherId) : null,
+      };
+      const res = editId
+        ? await api.updateSubject({
+            id: editId,
+            ...payload,
+            previous_classroom_id: editClassroomId ? Number(editClassroomId) : undefined,
+          })
+        : await api.createSubject(payload);
+      if (!res?.success) return toast.error(res?.message || "Could not save subject.");
+      toast.success(res.message || (editId ? "Subject updated." : "Subject added."));
+      reset();
+      refresh();
+    } catch (err) {
+      toast.error(err.message || "Could not save subject.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const startEdit = row => {
+    if (!row.classroomId) {
+      return toast.error("This subject is not assigned to a classroom yet. Add it to a classroom first.");
+    }
+    setEditId(row.subjectId);
+    setName(row.subjectName);
+    setClassroomId(String(row.classroomId));
+    setEditClassroomId(String(row.classroomId));
+    setTeacherId(row.teacherId ? String(row.teacherId) : "");
+  };
+
+  const remove = async row => {
+    if (!row.classroomId) {
+      if (!window.confirm(`Delete "${row.subjectName}"? This subject is not assigned to any classroom.`)) return;
+      setDeletingKey(row.key);
+      try {
+        const res = await api.deleteSubject(row.subjectId);
+        if (!res?.success) return toast.error(res?.message || "Could not delete subject.");
+        toast.success(res.message || "Subject deleted.");
+        if (editId === row.subjectId) reset();
+        refresh();
+      } catch (err) {
+        toast.error(err.message || "Could not delete subject.");
+      } finally {
+        setDeletingKey("");
+      }
+      return;
+    }
+
+    if (!window.confirm(`Remove "${row.subjectName}" from ${row.classroomName}? This removes only this classroom assignment.`)) return;
+    setDeletingKey(row.key);
+    try {
+      const res = await api.removeSubjectAssignment(row.classroomId, row.subjectId);
+      if (!res?.success) return toast.error(res?.message || "Could not remove subject assignment.");
+      toast.success(res.message || "Subject assignment removed.");
+      if (editId === row.subjectId && String(editClassroomId) === String(row.classroomId)) reset();
+      refresh();
+    } catch (err) {
+      toast.error(err.message || "Could not remove subject assignment.");
+    } finally {
+      setDeletingKey("");
+    }
+  };
+
+  const loading = (subjectsQuery.loading || roomsQuery.loading || teachersQuery.loading) && !subjects.length && !rooms.length;
+  const loadError = subjectsQuery.error || roomsQuery.error || teachersQuery.error;
+
+  return (
+    <>
+      <PageHeader
+        icon="book"
+        title="Subjects"
+        subtitle="Create subjects for a classroom/semester and assign or reassign the responsible teacher."
+      />
+      <div className="stat-grid stat-grid-fixed-3">
+        <StatCard icon="book" label="Subjects" value={subjects.length} tone="blue" />
+        <StatCard icon="building" label="Classrooms" value={rooms.length} tone="teal" />
+        <StatCard icon="chalkboard" label="Teachers" value={teachers.length} tone="amber" />
+      </div>
+      <div className="dashboard-grid">
+        <Section title={editId ? "Edit subject assignment" : "Add subject"}>
+          {loadError && <p className="form-alert">{loadError}</p>}
+          <form className="form-grid" onSubmit={submit}>
+            <label>
+              <span>Subject name</span>
+              <input value={name} onChange={event => setName(event.target.value)} placeholder="e.g. Data Structures" required />
+            </label>
+            <label>
+              <span>Classroom / semester</span>
+              <select value={classroomId} onChange={event => { setClassroomId(event.target.value); setTeacherId(""); }} required>
+                <option value="">Select classroom</option>
+                {rooms.map(room => (
+                  <option key={room.id} value={String(room.id)}>{room.name}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>Teacher (optional)</span>
+              <select value={teacherId} onChange={event => setTeacherId(event.target.value)} disabled={!classroomId}>
+                <option value="">{classroomId ? "Not assigned" : "Select classroom first"}</option>
+                {availableTeachers.map(teacher => (
+                  <option key={teacher.id} value={String(teacher.id)}>{teacher.name}</option>
+                ))}
+              </select>
+            </label>
+            {classroomId && !availableTeachers.length && (
+              <p className="muted-line">No teachers are added to this classroom yet. You can still create the subject and assign a teacher later.</p>
+            )}
+            <div className="form-actions">
+              <button type="submit" disabled={saving}>{saving ? "Saving..." : editId ? "Save changes" : "Add subject"}</button>
+              {editId && <button type="button" className="btn-secondary" onClick={reset}>Cancel</button>}
+            </div>
+          </form>
+        </Section>
+
+        <Section title="Subject assignments">
+          {loading ? (
+            <LoadingState label="Loading subjects..." />
+          ) : loadError && !rows.length ? (
+            <EmptyState icon="alert" title="Could not load subjects" text={loadError} />
+          ) : (
+            <Directory
+              rows={rows}
+              columns={[
+                { key: "subjectName", label: "Subject", render: row => <strong>{row.subjectName}</strong> },
+                { key: "classroomName", label: "Classroom / Semester" },
+                {
+                  key: "teacherName",
+                  label: "Assigned teacher",
+                  render: row => (
+                    <Chip tone={row.teacherId ? "tone-green" : "tone-amber"}>
+                      {row.teacherName}
+                    </Chip>
+                  ),
+                },
+                {
+                  key: "actions",
+                  label: "Actions",
+                  className: "actions-col",
+                  render: row => (
+                    <div className="row-actions">
+                      <button type="button" className="btn-secondary btn-sm" onClick={() => startEdit(row)}>Edit</button>
+                      <button type="button" className="btn-danger btn-sm" disabled={deletingKey === row.key} onClick={() => remove(row)}>
+                        {deletingKey === row.key ? "Removing..." : (row.classroomId ? "Remove" : "Delete")}
+                      </button>
+                    </div>
+                  ),
+                },
+              ]}
+              emptyTitle="No subjects yet"
+              emptyText="Add a subject and assign it to a classroom/semester."
+            />
+          )}
+        </Section>
+      </div>
+    </>
+  );
+}
 
 export function NoticesDashboard() {
   const noticesQuery = useAsync(() => api.getNotices(), []);
